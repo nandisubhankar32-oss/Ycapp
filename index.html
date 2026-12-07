@@ -18,6 +18,7 @@
   --success:#388e3c;
   --warning:#f57c00;
   --vip:#8e24aa;
+  --coin:#ffb300;
 }
 [data-theme="dark"] {
   --bg:#121212;
@@ -49,6 +50,7 @@ header{
 .status-tag.plus{background:#00897b;}
 .status-tag.elder{background:#5e35b1;}
 .status-tag.vip{background:var(--vip);}
+.status-tag.coin{background:#ff8f00;color:#fff;}
 .network-dot{ width:10px;height:10px;border-radius:50%; background:#4caf50;display:inline-block;flex-shrink:0;}
 .network-dot.offline{background:#f44336}
 .notice-ticker{
@@ -79,6 +81,7 @@ header{
   background:var(--accent); color:#fff; border:none; padding:11px 16px;
   border-radius:8px; font-size:13px; cursor:pointer; width:100%; margin-top:8px; font-weight: 500;
 }
+.btn-lg{ padding:15px 18px; font-size:16px; font-weight:700; border-radius:10px; }
 .btn-sm{ padding:6px 10px; font-size:11px; width:auto; margin-top:0; }
 .btn-secondary{background:var(--muted)}
 .btn-danger{background:var(--accent2)}
@@ -129,6 +132,10 @@ textarea.input { resize: vertical; }
 }
 .indicator-dot.red { background-color: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
 .indicator-dot.green { background-color: #4caf50; box-shadow: 0 0 6px #4caf50; }
+.blue-dot-quest {
+  display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+  background: #1976d2; box-shadow: 0 0 6px #1976d2; margin-right: 6px; vertical-align: middle;
+}
 .green-dot-inline {
   display:inline-block; width:10px; height:10px; border-radius:50%; background:#4caf50; box-shadow:0 0 6px #4caf50; margin-right:5px;
 }
@@ -158,6 +165,11 @@ textarea.input { resize: vertical; }
 .chat-bubble.me { background:#e3f2fd; color:#1a1a1a; border-color:#90caf9; }
 .poll-box-card {
   border:2px solid var(--vip); border-radius:10px; padding:10px; margin:8px 0; background:var(--bg);
+}
+.magic-coin-banner {
+  background: linear-gradient(135deg, #ff8f00, #ffb300);
+  color: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px;
+  box-shadow: 0 4px 10px rgba(255, 143, 0, 0.25);
 }
 </style>
 </head>
@@ -240,34 +252,61 @@ function toast(msg){
 }
 window.toast = toast;
 
-function playFeedbackSound(isPositive) {
+// ==================== 5 CUSTOM MUSICS / SOUNDS ====================
+window.playCustomSound = function(type) {
+  if (localStorage.getItem("yc_mute_state") === "true") return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    if (isPositive) {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(523.25, ctx.currentTime);
-      osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.08);
-      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.16);
-      gain.gain.setValueAtTime(0.18, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.35);
-    } else {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(220, ctx.currentTime);
-      osc.frequency.setValueAtTime(160, ctx.currentTime + 0.12);
-      gain.gain.setValueAtTime(0.18, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.35);
+    const now = ctx.currentTime;
+
+    const playTone = (freq, startOffset, dur, wave = 'sine', vol = 0.16) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(vol, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + dur);
+    };
+
+    if (type === 'point_gain') {
+      // 1. Point Gain Music (Bright ascending chime)
+      playTone(523.25, 0.00, 0.15, 'triangle', 0.18);
+      playTone(659.25, 0.09, 0.15, 'triangle', 0.18);
+      playTone(783.99, 0.18, 0.18, 'triangle', 0.18);
+      playTone(1046.50, 0.28, 0.28, 'sine', 0.20);
+    } else if (type === 'point_cut') {
+      // 2. Point Cut / Negative Marking Music (Descending buzzer melody)
+      playTone(329.63, 0.00, 0.16, 'sawtooth', 0.14);
+      playTone(261.63, 0.14, 0.16, 'sawtooth', 0.14);
+      playTone(174.61, 0.28, 0.28, 'sawtooth', 0.16);
+    } else if (type === 'victory') {
+      // 3. Victory / Session Complete Fanfare Music
+      playTone(523.25, 0.00, 0.12, 'triangle', 0.17);
+      playTone(523.25, 0.13, 0.12, 'triangle', 0.17);
+      playTone(659.25, 0.26, 0.14, 'triangle', 0.18);
+      playTone(783.99, 0.40, 0.16, 'triangle', 0.18);
+      playTone(1046.50, 0.56, 0.35, 'sine', 0.22);
+    } else if (type === 'purchase') {
+      // 4. Magic Coin / Purchase / Reward Sparkle Music
+      playTone(987.77, 0.00, 0.12, 'sine', 0.16);
+      playTone(1318.51, 0.08, 0.18, 'sine', 0.18);
+      playTone(1567.98, 0.17, 0.28, 'triangle', 0.16);
+    } else if (type === 'alert') {
+      // 5. Alert / Warning / Back Notice Music
+      playTone(440.00, 0.00, 0.14, 'square', 0.10);
+      playTone(349.23, 0.15, 0.22, 'square', 0.10);
     }
   } catch (e) {}
+};
+
+function playFeedbackSound(isPositive) {
+  playCustomSound(isPositive ? 'point_gain' : 'point_cut');
 }
 
 function addLongPress(el, callback) {
@@ -379,12 +418,23 @@ function isValidURL(string) {
   try { new URL(string); return true; } catch (_) { return false; }
 }
 
+async function checkMagicCoinsExpiry(u) {
+  if (!u || !u.serial) return;
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+  if ((u.magicCoins || 0) > 0 && u.magicCoinsUpdatedAt && (Date.now() - u.magicCoinsUpdatedAt) > thirtyDaysMs) {
+    await update(ref(db, 'users/' + u.serial), { magicCoins: 0, magicCoinsUpdatedAt: null });
+    toast('⏳ ৩০ দিন পার হয়ে যাওয়ায় অব্যবহৃত Magic Coins মুছে গেছে।');
+  }
+}
+
 async function runAutoExpiryCheck(){
   const now = Date.now();
   const todayStr = new Date().toISOString().split('T')[0];
   const coExpiryLimit = now - (20 * 24 * 60 * 60 * 1000);
   const vipExpiryLimit = now - (30 * 24 * 60 * 60 * 1000);
   const generalExpiryLimit = now - (100 * 24 * 60 * 60 * 1000);
+
+  if (currentUser) await checkMagicCoinsExpiry(currentUser);
 
   const coMsgSnap = await get(ref(db, 'co_messages'));
   if(coMsgSnap.exists()){
@@ -454,7 +504,7 @@ function handlePushNotification(title, body) {
 }
 
 function listenForGlobalIndicators() {
-  const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground'];
+  const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground', 'choice_up'];
   sections.forEach(sec => {
     onValue(ref(db, `indicators/${sec}`), snap => {
       if(snap.exists()) {
@@ -490,6 +540,7 @@ function checkNewPollPopup() {
       if (!seenPolls.includes(pid)) {
         seenPolls.push(pid);
         localStorage.setItem('yc_seen_polls_' + currentUser.serial, JSON.stringify(seenPolls));
+        playCustomSound('alert');
         showModal(`
           <h3 style="color:var(--accent)">📊 নতুন পোল এসেছে!</h3>
           <p style="margin:12px 0;font-weight:bold;">${esc(p.question)}</p>
@@ -505,15 +556,18 @@ function checkNewPollPopup() {
   }, { onlyOnce: true });
 }
 
-// ==================== AUTH & RECOVERY ====================
+// ==================== AUTH & BIG RECOVERY (NAME + SERIAL SUPPORTED) ====================
 function renderAuth(){
   currentScreenName = "auth";
   $('app').innerHTML = `
     <div class="screen active" id="auth">
-      <div class="card" style="margin-top:40px" id="authCard">
-        <h2 style="text-align:center;margin-bottom:16px;color:var(--accent);">YourChoice</h2>
+      <div class="card" style="margin-top:25px" id="authCard">
+        <h2 style="text-align:center;margin-bottom:12px;color:var(--accent);">YourChoice</h2>
+        <button class="btn btn-warning btn-lg" style="margin-bottom:14px;box-shadow:0 4px 12px rgba(245,124,0,0.35);" onclick="toggleAuthMode(true)">🔑 পুরনো অ্যাকাউন্ট রিকভার / প্রোফাইল খুলুন</button>
+        <hr style="border-color:var(--border);margin-bottom:12px;">
+        <h4 style="text-align:center;color:var(--muted);margin-bottom:4px;">নতুন অ্যাকাউন্ট তৈরি করুন</h4>
         <input type="text" class="input" id="name" placeholder="তোমার নাম (Username)">
-        <input type="password" class="input" id="password" placeholder="একটি পাসওয়ার্ড তৈরি করো">
+        <input type="password" class="input" id="password" placeholder="একটি পাসওয়ার্ড তৈরি করো (অপশনাল)">
         <input type="text" class="input" id="regMobile" placeholder="মোবাইল নম্বর (অপশনাল)">
         <input type="text" class="input" id="regSchool" placeholder="স্কুলের নাম (অপশনাল)">
         <input type="text" class="input" id="regClass" placeholder="ক্লাস (অপশনাল)">
@@ -523,8 +577,7 @@ function renderAuth(){
           <option value="Boy">Boy (ছেলে)</option>
           <option value="Girl">Girl (মেয়ে)</option>
         </select>
-        <button class="btn" onclick="login()">Login / Register</button>
-        <span class="switch-link" onclick="toggleAuthMode(true)">পুরনো অ্যাকাউন্ট রিকভার করো (Recovery)</span>
+        <button class="btn btn-success" onclick="login()">Login / Register</button>
       </div>
     </div>
   `;
@@ -535,12 +588,13 @@ window.toggleAuthMode = function(isRecovery){
   const card = $('authCard');
   if(isRecovery && card){
     card.innerHTML = `
-      <h2 style="text-align:center;margin-bottom:20px;color:var(--accent);">Account Recovery</h2>
-      <p style="font-size:12px; color:var(--muted); text-align:center; margin-bottom:10px;">তোমার পুরনো সিরিয়াল ও পাসওয়ার্ডটি নিচে বসাও</p>
-      <input type="text" class="input" id="recoverySerial" placeholder="Old Serial No (YC_XXXXXX)">
-      <input type="password" class="input" id="recoveryPass" placeholder="Password">
-      <button class="btn" onclick="recoverAccount()">Recover Account</button>
-      <span class="switch-link" onclick="renderAuth()">নতুন অ্যাকাউন্ট তৈরি করো (Login)</span>
+      <h2 style="text-align:center;margin-bottom:10px;color:var(--warning);">🔑 অ্যাকাউন্ট রিকভারি</h2>
+      <p style="font-size:13px; color:var(--muted); text-align:center; margin-bottom:12px;">শুধুমাত্র তোমার <b>নাম</b> ও <b>সিরিয়াল নাম্বার</b> দিয়েই নিজের প্রোফাইল খুলতে পারবে!</p>
+      <input type="text" class="input" id="recoveryName" placeholder="তোমার নাম (Username)">
+      <input type="text" class="input" id="recoverySerial" placeholder="Serial No (যেমন: YC_XXXXXX)">
+      <input type="password" class="input" id="recoveryPass" placeholder="পাসওয়ার্ড (যদি মনে থাকে - অপশনাল)">
+      <button class="btn btn-warning btn-lg" onclick="recoverAccount()">প্রোফাইল খুলুন (Recover)</button>
+      <button class="btn btn-secondary" style="margin-top:12px;" onclick="renderAuth()">← নতুন অ্যাকাউন্ট তৈরি করতে ফিরে যান</button>
     `;
   }
 };
@@ -548,8 +602,7 @@ window.toggleAuthMode = function(isRecovery){
 window.login = async function(){
   const name = $('name').value.trim();
   const password = $('password').value.trim();
-  if(!name || !password){ toast('নাম এবং পাসওয়ার্ড দুটোই দেওয়া বাধ্যতামূলক!'); return; }
-  if(password.length < 4){ toast('পাসওয়ার্ড ন্যূনতম ৪ অক্ষরের দিন!'); return; }
+  if(!name){ toast('তোমার নাম দেওয়া বাধ্যতামূলক!'); return; }
   toast('অ্যাকাউন্ট তৈরি হচ্ছে...');
   try {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -560,7 +613,7 @@ window.login = async function(){
     currentUser = {
       name,
       serial: generatedSerial,
-      password,
+      password: password || '',
       mobile: $('regMobile')?.value.trim() || '',
       school: $('regSchool')?.value.trim() || '',
       class: $('regClass')?.value.trim() || '',
@@ -569,6 +622,7 @@ window.login = async function(){
       isCO: false,
       tag: 'Member',
       score: 0,
+      magicCoins: 0,
       vipTickets: 0,
       isVIP: false,
       value: '',
@@ -578,27 +632,33 @@ window.login = async function(){
       profileUpdated: false
     };
     await set(ref(db, 'users/' + generatedSerial), currentUser);
+    playCustomSound('purchase');
     toast('রেজিস্ট্রেশন সফল হয়েছে!');
     localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
     syncUserAndRender();
   } catch(e) { toast('কানেকশন এরর!'); }
 };
 
-window.recoverAccount = async function(customSerial, customPass){
+window.recoverAccount = async function(customSerial, customPass, customName){
+  const name = (customName || $('recoveryName')?.value || '').trim();
   const serial = (customSerial || $('recoverySerial')?.value || '').trim();
   const password = (customPass || $('recoveryPass')?.value || '').trim();
-  if(!serial || !password){ toast('সিরিয়াল এবং পাসওয়ার্ড দেওয়া বাধ্যতামূলক'); return; }
-  toast('অ্যাকাউন্ট খোঁজা হচ্ছে...');
+  if(!serial || (!name && !password)){ toast('সিরিয়াল নাম্বার এবং নাম (অথবা পাসওয়ার্ড) দিন!'); return; }
+  toast('প্রোফাইল খোঁজা হচ্ছে...');
   try {
     const snap = await get(ref(db, 'users/' + serial));
     if(snap.exists()){
       let fetchedUser = snap.val();
-      if(fetchedUser.password && fetchedUser.password !== password) {
-        toast('ভুল পাসওয়ার্ড! আবার চেষ্টা করো।');
+      const nameMatched = name && fetchedUser.name && fetchedUser.name.trim().toLowerCase() === name.toLowerCase();
+      const passMatched = password && fetchedUser.password && fetchedUser.password === password;
+      if(!nameMatched && !passMatched) {
+        playCustomSound('alert');
+        toast('নাম অথবা পাসওয়ার্ড এই সিরিয়ালের সাথে মেলেনি!');
         return;
       }
       currentUser = fetchedUser;
       if(currentUser.isBlocked) { renderBlockedScreen(); return; }
+      playCustomSound('point_gain');
       toast('স্বাগতম ফিরে আসার জন্য, ' + currentUser.name);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
       syncUserAndRender();
@@ -611,9 +671,10 @@ async function handleStartupURLParams() {
   if (!params.toString()) return;
   const recSerial = params.get('recover');
   const recKey = params.get('key');
-  if (recSerial && recKey) {
+  const recName = params.get('name');
+  if (recSerial && (recKey || recName)) {
     window.history.replaceState({}, document.title, window.location.pathname);
-    await window.recoverAccount(recSerial, decodeURIComponent(recKey));
+    await window.recoverAccount(recSerial, recKey ? decodeURIComponent(recKey) : '', recName ? decodeURIComponent(recName) : '');
     return;
   }
   const go = params.get('go');
@@ -636,12 +697,14 @@ function executePendingDeepLink() {
   else if (go === 'literature') { showLiterature(); }
   else if (go === 'special') { showSpecialZone(); }
   else if (go === 'practice') { showPracticeGround(); }
+  else if (go === 'choice_up') { showYourChoiceUp(); }
 }
 
 function updateLiveHeaderUI() {
   if (!currentUser) return;
   if ($('hdrName')) $('hdrName').textContent = currentUser.name;
   if ($('hdrScore')) $('hdrScore').textContent = `Score: ${currentUser.score || 0}`;
+  if ($('hdrCoin')) $('hdrCoin').textContent = `🪙 ${currentUser.magicCoins || 0}`;
   if ($('hdrTag')) {
     const t = getUserTag(currentUser);
     $('hdrTag').textContent = t;
@@ -661,10 +724,8 @@ async function syncUserAndRender() {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
         if(currentUser.isBlocked) {
           renderBlockedScreen();
-        } else if(!currentUser.password) {
-          renderForcePasswordScreen();
         } else {
-          if (firstLoad || currentScreenName === "auth" || currentScreenName === "blocked" || currentScreenName === "forcepass") {
+          if (firstLoad || currentScreenName === "auth" || currentScreenName === "blocked") {
             firstLoad = false;
             renderHome();
             executePendingDeepLink();
@@ -686,28 +747,6 @@ async function syncUserAndRender() {
   checkTabLock();
   applySavedThemeAndBrightness();
 }
-
-function renderForcePasswordScreen() {
-  currentScreenName = "forcepass";
-  $('app').innerHTML = `
-    <div class="screen active">
-      <div class="card" style="margin-top:100px; text-align:center; border-color:var(--warning);">
-        <h2 style="color:var(--warning); margin-bottom:15px;">পাসওয়ার্ড সেট করো 🔒</h2>
-        <p style="font-size:14px; margin-bottom:15px;">তোমার সুরক্ষার স্বার্থে অ্যাকাউন্টে একটি পাসওয়ার্ড সেট করা বাধ্যতামূলক। অন্যথায় অ্যাপ ব্যবহার করা যাবে না।</p>
-        <input type="password" class="input" id="forcePassInput" placeholder="নতুন পাসওয়ার্ড দিন">
-        <button class="btn btn-success" onclick="saveForcedPassword()">Save Password & Enter</button>
-      </div>
-    </div>
-  `;
-}
-
-window.saveForcedPassword = async function() {
-  const p = $('forcePassInput').value.trim();
-  if(!p || p.length < 4) return toast('পাসওয়ার্ড ন্যূনতম ৪ অক্ষরের দিন!');
-  await update(ref(db, 'users/' + currentUser.serial), { password: p });
-  toast('পাসওয়ার্ড সেট সফল হয়েছে!');
-  renderHome();
-};
 
 function renderBlockedScreen() {
   currentScreenName = "blocked";
@@ -748,6 +787,7 @@ function renderHome(){
           <strong id="hdrName">${esc(u.name)}</strong>
           <span>S: <span class="serial copyable">${esc(u.serial)}</span></span>
           <span class="score-tag" id="hdrScore">Score: ${u.score || 0}</span>
+          <span class="status-tag coin" id="hdrCoin">🪙 ${u.magicCoins || 0}</span>
           <span class="status-tag ${getTagClass(tag)}" id="hdrTag">${esc(tag)}</span>
           <span class="status-tag vip" id="hdrVip" style="display:${isUserVIP(u)?'inline-block':'none'}">VIP</span>
         </div>
@@ -758,16 +798,17 @@ function renderHome(){
     
     <div class="main-content">
       <div class="card">
-        <h4 style="font-size:13px; margin-bottom:6px;">🌓 Display & Sound controls</h4>
+        <h4 style="font-size:13px; margin-bottom:6px;">🌓 Display & 🎵 Sound Controls</h4>
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-            <button class="btn btn-secondary" style="margin:0; padding:6px 12px; font-size:12px; width:auto;" onclick="toggleDarkThemeLive()">Toggle Dark Mode</button>
-            <button class="btn ${isMuted ? 'btn-danger' : 'btn-success'}" id="muteBtn" style="margin:0; padding:6px 12px; font-size:12px; width:auto;" onclick="toggleMuteState()">${isMuted ? 'Muted' : '🔊 Notification On'}</button>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" onclick="toggleDarkThemeLive()">Dark Mode</button>
+            <button class="btn ${isMuted ? 'btn-danger' : 'btn-success'} btn-sm" id="muteBtn" onclick="toggleMuteState()">${isMuted ? '🔇 Muted' : '🔊 Sound On'}</button>
+            <button class="btn btn-sm" onclick="openSoundTesterModal()">🎵 ৫টি মিউজিক</button>
           </div>
           <div style="display:flex; align-items:center; gap:10px; background:var(--bg); padding:8px; border-radius:8px;">
             <span style="font-size:11px;">🔆 Brightness:</span>
             <input type="range" id="brightRange" min="15" max="100" value="${localStorage.getItem('yc_brightness') || 100}" oninput="alterAppBrightnessLive(this.value)" style="flex:1; cursor:pointer;">
-            <button class="btn btn-warning" id="blueCutToggleBtn" style="margin:0; padding:4px 8px; font-size:11px; width:auto;" onclick="toggleBlueCutLive()">Blue-cut</button>
+            <button class="btn btn-warning btn-sm" id="blueCutToggleBtn" onclick="toggleBlueCutLive()">Blue-cut</button>
           </div>
         </div>
       </div>
@@ -783,6 +824,11 @@ function renderHome(){
           <span class="new-label-tag" id="new_quests">New</span>
           <div class="indicator-dot red" id="dot_quests"></div>
           <div class="icon">📚</div><div class="label">Quest</div>
+        </div>
+        <div class="nav-btn" onclick="showYourChoiceUp()">
+          <span class="new-label-tag" id="new_choice_up">New</span>
+          <div class="indicator-dot red" id="dot_choice_up"></div>
+          <div class="icon">🛒</div><div class="label">Your Choice Up</div>
         </div>
         <div class="nav-btn" onclick="showContact()">
           <div class="indicator-dot green" id="dot_contact"></div>
@@ -835,13 +881,26 @@ function renderHome(){
 }
 window.renderHome = renderHome;
 
+window.openSoundTesterModal = function() {
+  showModal(`
+    <h3>🎵 ৫টি কাস্টম মিউজিক সিস্টেম</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0 10px 0;">অ্যাপের বিভিন্ন ইভেন্টে এই ৫টি আলাদা মিউজিক বাজে:</p>
+    <button class="btn btn-success" onclick="playCustomSound('point_gain')">1. ➕ পয়েন্ট যোগ (Point Gain)</button>
+    <button class="btn btn-danger" onclick="playCustomSound('point_cut')">2. ➖ পয়েন্ট কাট (Point Cut)</button>
+    <button class="btn" onclick="playCustomSound('victory')">3. 🏆 বিজয় / সমাপ্তি (Victory)</button>
+    <button class="btn btn-vip" onclick="playCustomSound('purchase')">4. 🪙 ম্যাজিক কয়েন / পারচেজ (Sparkle)</button>
+    <button class="btn btn-warning" onclick="playCustomSound('alert')">5. ⚠️ সতর্কতা / অ্যালার্ট (Alert)</button>
+    <button class="btn btn-secondary" style="margin-top:12px;" onclick="closeModal()">বন্ধ করুন</button>
+  `);
+};
+
 window.toggleMuteState = function() {
   const state = localStorage.getItem("yc_mute_state") === "true";
   localStorage.setItem("yc_mute_state", (!state).toString());
   const btn = $('muteBtn');
   if(btn) {
-    btn.className = !state ? 'btn btn-danger' : 'btn btn-success';
-    btn.textContent = !state ? 'Muted' : '🔊 Notification On';
+    btn.className = !state ? 'btn btn-danger btn-sm' : 'btn btn-success btn-sm';
+    btn.textContent = !state ? '🔇 Muted' : '🔊 Sound On';
   }
 };
 
@@ -882,6 +941,206 @@ function loadScrollTagAndNotice(){
   });
 }
 
+// ==================== YOUR CHOICE UP (🛒) & MAGIC COINS ====================
+window.showYourChoiceUp = async function() {
+  if(currentUser?.isBlocked) return renderBlockedScreen();
+  currentScreenName = "choice_up";
+  markSectionAsSeen('choice_up');
+  await checkMagicCoinsExpiry(currentUser);
+
+  const uCoins = currentUser.magicCoins || 0;
+  let expiryNote = '৩০ দিন পর খরচ না করলে Magic Coins নিজে নিজেই ডিলিট হয়ে যাবে।';
+  if (uCoins > 0 && currentUser.magicCoinsUpdatedAt) {
+    const expDate = currentUser.magicCoinsUpdatedAt + (30 * 24 * 60 * 60 * 1000);
+    expiryNote = `মেয়াদ শেষ: ${fmtDate(expDate)} (খরচ না করলে অটো ডিলিট হবে)`;
+  }
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header>
+        <div class="header-top">
+          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <span>Your Choice Up 🛒</span>
+          <button class="link-inline-btn" onclick="shareDeepLink({go:'choice_up'},'Your Choice Up লিংক')">🔗</button>
+        </div>
+      </header>
+      <div class="main-content">
+        <div class="magic-coin-banner">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div style="font-size:12px;opacity:0.9;">আপনার ব্যালেন্স</div>
+              <div style="font-size:24px;font-weight:bold;">🪙 Magic Coins: <span id="upCoinDisplay">${uCoins}</span></div>
+            </div>
+            <button class="btn btn-sm" style="background:#fff;color:#e65100;font-weight:bold;" onclick="openTransferMagicCoinsModal()">🔄 ফ্রেন্ডকে পাঠান</button>
+          </div>
+          <div style="font-size:11px;margin-top:6px;opacity:0.95;">⏳ ${expiryNote}</div>
+        </div>
+
+        <div id="choiceUpPacksArea">প্যাক লোড হচ্ছে...</div>
+
+        <div class="card" style="margin-top:16px;">
+          <h3>📋 আমার কেনার রিকোয়েস্টসমূহ</h3>
+          <div id="myChoiceUpRequestsArea" style="margin-top:8px;">লোড হচ্ছে...</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  onValue(ref(db, 'your_choice_up_packs'), snap => {
+    const area = $('choiceUpPacksArea');
+    if (!area) return;
+    if (!snap.exists()) { area.innerHTML = '<div class="card">এখনো কোনো প্রিমিয়াম প্যাক যুক্ত করা হয়নি।</div>'; return; }
+    let html = '';
+    Object.entries(snap.val()).reverse().forEach(([pid, p]) => {
+      const isMrp = p.packType === 'mrp';
+      html += `
+        <div class="card" style="border-left:5px solid ${isMrp ? 'var(--accent)' : '#ff8f00'};">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <h3>${isMrp ? '💎' : '🪙'} ${esc(p.title)}</h3>
+            <span class="status-tag ${isMrp ? '' : 'coin'}">${isMrp ? 'MRP: ' + esc(p.mrp) : '🪙 ' + (p.magicCoins || 0) + ' Coins'}</span>
+          </div>
+          <p style="margin:8px 0;white-space:pre-wrap;line-height:1.5;font-size:13px;">${esc(p.description)}</p>
+          ${isMrp && p.magicCoins ? `<div style="font-size:12px;color:#e65100;font-weight:bold;margin-bottom:6px;">🎁 সাথে পাবেন: +${p.magicCoins} Magic Coins</div>` : ''}
+          ${isMrp && p.qrData ? `<div style="margin:8px 0;text-align:center;"><img src="${p.qrData}" style="max-width:180px;max-height:180px;border-radius:8px;border:1px solid var(--border);"></div>` : ''}
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button class="btn ${isMrp ? 'btn-success' : 'btn-warning'}" style="margin:0;" onclick="openChoiceUpBuyForm('${pid}')">🛒 Buy</button>
+            ${currentUser.isCO ? `<button class="btn btn-danger btn-sm" onclick="deleteItemLive('your_choice_up_packs/${pid}','প্যাক')">Delete</button>` : ''}
+          </div>
+        </div>
+      `;
+    });
+    area.innerHTML = html;
+  });
+
+  onValue(ref(db, 'your_choice_up_requests'), snap => {
+    const reqArea = $('myChoiceUpRequestsArea');
+    if (!reqArea) return;
+    if (!snap.exists()) { reqArea.innerHTML = '<small style="color:var(--muted);">কোনো রিকোয়েস্ট নেই।</small>'; return; }
+    let html = '';
+    Object.entries(snap.val()).reverse().forEach(([rid, r]) => {
+      if (r.serial !== currentUser.serial) return;
+      let badgeColor = r.status === 'approved' ? 'var(--success)' : (r.status === 'rejected' ? 'var(--accent2)' : 'var(--warning)');
+      let statusBn = r.status === 'approved' ? '✅ অ্যাপ্রুভড (Approved)' : (r.status === 'rejected' ? '❌ রিজেক্টেড (Rejected)' : '⏳ পেন্ডিং (Pending)');
+      html += `
+        <div class="card" style="background:var(--bg);margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${esc(r.packTitle)}</b>
+            <span class="status-tag" style="background:${badgeColor};">${statusBn}</span>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">
+            ${r.packType === 'mrp' ? `MRP: ${esc(r.mrp)}` : `🪙 Magic Coins: ${r.magicCoins}`} | Mobile: ${esc(r.mobile)} | ${fmtDate(r.createdAt)}
+          </div>
+        </div>
+      `;
+    });
+    reqArea.innerHTML = html || '<small style="color:var(--muted);">কোনো রিকোয়েস্ট নেই।</small>';
+  });
+};
+
+window.openChoiceUpBuyForm = async function(pid) {
+  const snap = await get(ref(db, `your_choice_up_packs/${pid}`));
+  if (!snap.exists()) return toast('প্যাকটি খুঁজে পাওয়া যায়নি!');
+  const p = snap.val();
+  const isMrp = p.packType === 'mrp';
+
+  showModal(`
+    <h3>🛒 কিনুন: ${esc(p.title)}</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;">
+      ${isMrp ? `মূল্য (MRP): <b>${esc(p.mrp)}</b> (নিচের QR কোড স্ক্যান করে পে করুন)` : `খরচ হবে: <b>${p.magicCoins} Magic Coins</b> (আপনার ব্যালেন্স: ${currentUser.magicCoins || 0})`}
+    </p>
+    ${isMrp && p.qrData ? `<div style="text-align:center;margin:8px 0;"><img src="${p.qrData}" style="max-width:210px;max-height:210px;border-radius:8px;border:1px solid var(--border);"></div>` : ''}
+    <label style="font-size:12px;font-weight:bold;">সিরিয়াল নাম্বার:</label>
+    <input class="input" id="buySerialInp" value="${esc(currentUser.serial)}" placeholder="আপনার সিরিয়াল নাম্বার">
+    <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">মোবাইল নাম্বার:</label>
+    <input class="input" id="buyMobileInp" value="${esc(currentUser.mobile || '')}" placeholder="আপনার মোবাইল নাম্বার লিখুন">
+    <button class="btn btn-success" style="margin-top:12px;" onclick="submitChoiceUpBuyRequest('${pid}')">Buy Now</button>
+    <button class="btn btn-secondary" onclick="closeModal()">বাতিল</button>
+  `);
+};
+
+window.submitChoiceUpBuyRequest = async function(pid) {
+  const serial = $('buySerialInp').value.trim();
+  const mobile = $('buyMobileInp').value.trim();
+  if (!serial || !mobile) return toast('সিরিয়াল নাম্বার এবং মোবাইল নাম্বার দুটোই দিন!');
+
+  const pSnap = await get(ref(db, `your_choice_up_packs/${pid}`));
+  if (!pSnap.exists()) return closeModal();
+  const p = pSnap.val();
+
+  if (p.packType === 'coin') {
+    const uSnap = await get(ref(db, 'users/' + currentUser.serial));
+    const uCoins = uSnap.val().magicCoins || 0;
+    if (uCoins < (p.magicCoins || 0)) {
+      playCustomSound('alert');
+      return toast('আপনার কাছে পর্যাপ্ত Magic Coins নেই!');
+    }
+  }
+
+  await push(ref(db, 'your_choice_up_requests'), {
+    packId: pid,
+    packTitle: p.title,
+    packType: p.packType,
+    mrp: p.mrp || '',
+    magicCoins: parseInt(p.magicCoins) || 0,
+    serial,
+    userName: currentUser.name,
+    mobile,
+    status: 'pending',
+    createdAt: Date.now()
+  });
+
+  playCustomSound('purchase');
+  closeModal();
+  toast('⏳ আপনার রিকোয়েস্ট CO-এর কাছে পাঠানো হয়েছে (Pending)!');
+};
+
+window.openTransferMagicCoinsModal = async function() {
+  const fSnap = await get(ref(db, 'friends/' + currentUser.serial));
+  let friendOpts = '<option value="">-- ফ্রেন্ড সিলেক্ট করুন --</option>';
+  if (fSnap.exists()) {
+    for (let fid of Object.keys(fSnap.val())) {
+      const u = (await get(ref(db, 'users/' + fid))).val();
+      if (u) friendOpts += `<option value="${esc(fid)}">${esc(u.name)} (${esc(fid)})</option>`;
+    }
+  }
+  showModal(`
+    <h3>🔄 Magic Coins ট্রান্সফার করুন</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;">আপনার বর্তমান ব্যালেন্স: <b>🪙 ${currentUser.magicCoins || 0}</b></p>
+    <select class="input" id="mcFriendSelect">${friendOpts}</select>
+    <input class="input" id="mcFriendSerial" placeholder="অথবা সরাসরি ফ্রেন্ডের সিরিয়াল লিখুন (YC_...)">
+    <input class="input" id="mcTransferAmt" type="number" min="1" placeholder="কত কয়েন পাঠাবেন?">
+    <button class="btn btn-warning" onclick="confirmTransferMagicCoins()">Send Magic Coins</button>
+    <button class="btn btn-secondary" onclick="closeModal()">বাতিল</button>
+  `);
+};
+
+window.confirmTransferMagicCoins = async function() {
+  const sel = $('mcFriendSelect').value.trim();
+  const manual = $('mcFriendSerial').value.trim();
+  const targetSerial = manual || sel;
+  const amt = parseInt($('mcTransferAmt').value);
+
+  if (!targetSerial || targetSerial === currentUser.serial) return toast('সঠিক ফ্রেন্ড সিলেক্ট করুন!');
+  if (!amt || amt <= 0) return toast('সঠিক কয়েন সংখ্যা দিন!');
+
+  const [meSnap, tgtSnap] = await Promise.all([
+    get(ref(db, 'users/' + currentUser.serial)),
+    get(ref(db, 'users/' + targetSerial))
+  ]);
+  if (!tgtSnap.exists()) return toast('ফ্রেন্ডের অ্যাকাউন্ট পাওয়া যায়নি!');
+  const meCoins = meSnap.val().magicCoins || 0;
+  if (meCoins < amt) return toast('আপনার পর্যাপ্ত Magic Coins নেই!');
+
+  const tgtCoins = tgtSnap.val().magicCoins || 0;
+  await update(ref(db, 'users/' + currentUser.serial), { magicCoins: meCoins - amt });
+  await update(ref(db, 'users/' + targetSerial), { magicCoins: tgtCoins + amt, magicCoinsUpdatedAt: Date.now() });
+
+  playCustomSound('purchase');
+  closeModal();
+  toast(`${tgtSnap.val().name}-কে 🪙 ${amt} Magic Coins পাঠানো হয়েছে!`);
+  showYourChoiceUp();
+};
+
 // ==================== PROFILE SCREEN ====================
 window.showUserProfileScreen = function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
@@ -901,11 +1160,11 @@ window.showUserProfileScreen = function() {
         <div class="card" style="border-left:5px solid var(--accent);">
           <div style="font-size:12px; font-weight:bold; color:var(--muted)">👤 আইডি সিরিয়াল: <span class="copyable" style="color:var(--accent); font-size:13px;">${esc(u.serial)}</span></div>
           <div style="font-size:12px; font-weight:bold; color:var(--accent2); margin-top:4px;">🔒 পাসওয়ার্ড: <span class="copyable" style="font-size:13px;">${esc(u.password || 'Not Set')}</span></div>
-          <div style="font-size:12px; margin-top:4px;">🏷️ পদ: <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span> | 🎫 VIP Tickets: <b>${u.vipTickets || 0}</b></div>
+          <div style="font-size:12px; margin-top:4px;">🏷️ পদ: <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span> | 🪙 Magic Coins: <b>${u.magicCoins || 0}</b> | 🎫 VIP Tickets: <b>${u.vipTickets || 0}</b></div>
           <div style="font-size:11px; color:var(--muted); margin-top:4px;">📅 অ্যাকাউন্ট তৈরি (Entry Date): ${fmtDate(u.createdAt)}</div>
           
           <button class="btn btn-warning" style="margin-top:10px;" onclick="copyProfileRecoveryLink()">🔗 প্রোফাইল রিকভারি লিংক শেয়ার/কপি করুন</button>
-          <p style="font-size:11px;color:var(--muted);margin-top:4px;">এই লিংকটি সংরক্ষণ করলে যেকোনো জায়গা থেকে যেকোনো সময় ক্লিক করে এই অ্যাকাউন্টটি রিকভার করতে পারবেন।</p>
+          <p style="font-size:11px;color:var(--muted);margin-top:4px;">এই লিংকটি সংরক্ষণ করলে যেকোনো সময় ক্লিক করে এই অ্যাকাউন্টটি রিকভার করতে পারবেন।</p>
 
           <h3 style="margin:14px 0 10px 0;">My Profile Details</h3>
           <div class="form-builder-row"><label>নাম:</label><input class="input" id="pName" value="${esc(u.name || '')}" disabled></div>
@@ -934,7 +1193,7 @@ window.showUserProfileScreen = function() {
 
 window.copyProfileRecoveryLink = function() {
   if (!currentUser) return;
-  shareDeepLink({ recover: currentUser.serial, key: currentUser.password || '' }, "অ্যাকাউন্ট রিকভারি লিংক");
+  shareDeepLink({ recover: currentUser.serial, name: currentUser.name, key: currentUser.password || '' }, "অ্যাকাউন্ট রিকভারি লিংক");
 };
 
 window.saveUserProfile = async function() {
@@ -958,20 +1217,23 @@ window.saveUserProfile = async function() {
 
   if(hasUpdatedBefore) {
     if(currentScore < 50) {
+      playCustomSound('alert');
       toast('প্রোফাইল এডিট করার জন্য পর্যাপ্ত স্কোর (কমপক্ষে ৫০) নেই!');
       return;
     }
     updates.score = currentScore - 50;
+    playCustomSound('point_cut');
     toast('প্রোফাইল পরিবর্তনের জন্য ৫০ স্কোর কাটা হলো!');
   } else {
     updates.profileUpdated = true;
+    playCustomSound('point_gain');
     toast('প্রথমবার প্রোফাইল ডেটা সফলভাবে সেভ হলো!');
   }
 
   await update(ref(db, 'users/' + currentUser.serial), updates);
 };
 
-// ==================== QUEST SECTION ====================
+// ==================== QUEST CHAIN SYSTEM ====================
 window.showQuest = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   currentScreenName = "quest";
@@ -992,17 +1254,32 @@ window.showQuest = function(){
 };
 
 function loadQuests(){
-  onValue(query(ref(db, 'quests'), orderByChild('createdAt')), snap=>{
-    let html = '<div class="card"><h3 style="color:var(--accent)">Available Quests</h3></div>';
+  onValue(query(ref(db, 'quests'), orderByChild('createdAt')), async snap=>{
+    const ansSnap = await get(ref(db, 'quest_answers/' + currentUser.serial));
+    const userAnswers = ansSnap.exists() ? ansSnap.val() : {};
+
+    let html = `
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <h3 style="color:var(--accent)">Available Quests</h3>
+          <small style="color:var(--muted)"><span class="blue-dot-quest"></span> নীল ডট = উত্তর দেওয়া বাকি আছে</small>
+        </div>
+        <button class="btn btn-sm btn-warning" onclick="openNextRemainingQuest()">▶ বাকি থাকা প্রশ্নের উত্তর দিন</button>
+      </div>
+    `;
     if(snap.exists()){
       let items = [];
       snap.forEach(child => { items.push({id: child.key, ...child.val()}); });
       items.reverse();
       items.forEach(q => {
+        const isAnswered = Boolean(userAnswers[q.id]);
         html += `
           <div class="card">
             <div onclick="startQuest('${q.id}')" style="cursor:pointer;">
-              <div style="font-size:12px;color:var(--muted)">${esc((q.type||'').toUpperCase())}</div>
+              <div style="font-size:12px;color:var(--muted)">
+                ${!isAnswered ? `<span class="blue-dot-quest"></span>` : '✅ '}
+                ${esc((q.type||'').toUpperCase())}
+              </div>
               <div style="margin:8px 0;font-weight:600">${esc(q.type==='picture' ? 'Picture Quest' : q.question)}</div>
               <div style="font-size:12px;color:var(--success)">+${q.points} points | Minus: ${q.negative || 0}</div>
             </div>
@@ -1024,8 +1301,32 @@ window.startQuest = async function(id){
   const snap = await get(ref(db, 'quests/' + id)); if(!snap.exists()) return;
   const q = snap.val();
   const ansSnap = await get(ref(db, 'quest_answers/' + currentUser.serial + '/' + id));
+
   if(ansSnap.exists()){
-    $('app').innerHTML = `<div class="screen active"><header><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:'${id}'},'প্রশ্নের লিংক')">🔗 Link</button></header><div class="main-content"><div class="card" style="background:#e8f5e9; color:var(--success)">তুমি ইতিমধ্যে এই প্রশ্নের উত্তর দিয়েছ!<br>তোমার উত্তর: ${esc(ansSnap.val().answer)} (প্রাপ্ত স্কোর: ${ansSnap.val().score})</div></div></div>`;
+    playCustomSound('alert');
+    const prev = ansSnap.val();
+    const qDisplay = q.type === 'picture' && isValidURL(q.question)
+      ? `<img src="${esc(q.question)}" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;margin:8px 0;">`
+      : `<p style="font-weight:bold;margin:8px 0;">প্রশ্ন: ${esc(q.question)}</p>`;
+    $('app').innerHTML = `
+      <div class="screen active">
+        <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Info</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:'${id}'},'প্রশ্নের লিংক')">🔗 Link</button></div></header>
+        <div class="main-content">
+          <div class="card" style="border-left:5px solid var(--warning);">
+            <h3 style="color:var(--accent2);margin-bottom:8px;">আপনি আগেই এর উত্তর দিয়ে দিয়েছেন।</h3>
+            ${qDisplay}
+            <div style="background:var(--bg);padding:10px;border-radius:8px;margin:8px 0;font-size:13px;">
+              <div>✅ <b>আসল উত্তর:</b> ${esc(q.answer)}</div>
+              <div style="margin-top:4px;">📝 <b>আপনার উত্তর:</b> ${esc(prev.answer)} (প্রাপ্ত স্কোর: ${prev.score})</div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:12px;">
+              <button class="btn btn-secondary" style="margin:0;" onclick="showQuest()">A. Back</button>
+              <button class="btn btn-warning" style="margin:0;" onclick="openNextRemainingQuest()">B. বাকি থাকা প্রশ্নের উত্তর দিন</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
     return;
   }
 
@@ -1034,7 +1335,10 @@ window.startQuest = async function(id){
   let contentHTML = q.type === 'picture' ? (isValidURL(q.question) ? `<img src="${esc(q.question)}" style="width:100%;max-height:300px;object-fit:contain;border-radius:8px;margin:10px 0">` : 'Invalid Image') : `<h3 style="margin:10px 0">${esc(q.question)}</h3>`;
   let answerHTML = '';
   if(q.type === 'mcq'){
-    (q.options || []).forEach((opt, i)=>{ answerHTML += `<button class="btn btn-secondary" style="margin-top:5px;" id="qOptBtn_${i}">${esc(opt.trim())}</button>`; });
+    (q.options || []).forEach((opt, i)=>{
+      const trimmed = opt.trim();
+      if (trimmed) answerHTML += `<button class="btn btn-secondary" style="margin-top:5px;" id="qOptBtn_${i}">${esc(trimmed)}</button>`;
+    });
   } else if(q.type === 'break_hint'){
     window.currentHintIndex = 0;
     window.hintArray = q.hints ? q.hints.split('|') : [];
@@ -1047,7 +1351,12 @@ window.startQuest = async function(id){
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="handleQuestExit()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:'${id}'},'প্রশ্নের লিংক')">🔗 Link</button></div></header>
-      <div class="main-content"><div class="card">${contentHTML}${answerHTML}</div></div>
+      <div class="main-content">
+        <div class="card">
+          <div style="font-size:12px;color:var(--muted);"><span class="blue-dot-quest"></span> +${q.points} পয়েন্ট | ভুল হলে -${q.negative || 0} পয়েন্ট</div>
+          ${contentHTML}${answerHTML}
+        </div>
+      </div>
     </div>
   `;
   if (q.type === 'mcq') {
@@ -1059,18 +1368,78 @@ window.startQuest = async function(id){
 };
 
 window.handleQuestExit = async function() {
-  if(confirm("উত্তর না দিয়ে বেরিয়ে এলে ভুল উত্তর হিসেবে বিবেচিত হবে। আপনি কি নিশ্চিত?")) {
+  playCustomSound('alert');
+  if(confirm("⚠️ সতর্কতা: উত্তর সাবমিট না করে <Back> প্রেস করে বেরিয়ে এলে প্রশ্নটি ভুল উত্তর দিয়েছে ধরে নিয়ে নেগেটিভ মার্কিং কেটে নেওয়া হবে! আপনি কি নিশ্চিত?")) {
     const id = window.currentQuestId;
     const q = window.currentQuestData;
     const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
     let minusPoints = q.negative ? parseInt(q.negative) : 0;
-    if(q.type === 'break_hint') minusPoints = 5;
-    await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Exited Without Answering", score: -minusPoints });
+    if(q.type === 'break_hint' && minusPoints === 0) minusPoints = 5;
+    await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Exited Without Answering", score: -minusPoints, time: Date.now() });
     let newTotalScore = Math.max(0, (uCheckSnap.val().score || 0) - minusPoints);
     await update(ref(db, 'users/' + currentUser.serial), { score: newTotalScore });
     playFeedbackSound(false);
-    toast(`উত্তর না দেওয়ার জন্য ${minusPoints} পয়েন্ট কাটা গেল।`);
+    toast(`উত্তর না দেওয়ার জন্য -${minusPoints} পয়েন্ট কাটা গেল।`);
     showQuest();
+  }
+};
+
+function renderQuestResultScreen(isCorrect, scoreDelta, q, userAns) {
+  const qShow = q.type === 'picture' ? 'Picture Quest' : esc(q.question);
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Result</span><span></span></div></header>
+      <div class="main-content">
+        <div class="card" style="border-top:5px solid ${isCorrect ? 'var(--success)' : 'var(--accent2)'}; text-align:center;">
+          <h2 style="color:${isCorrect ? 'var(--success)' : 'var(--accent2)'}; margin-bottom:10px;">
+            ${isCorrect ? `✅ সঠিক উত্তর! (+${scoreDelta} পয়েন্ট)` : `❌ ভুল উত্তর! (${scoreDelta} পয়েন্ট)`}
+          </h2>
+          <div style="text-align:left;background:var(--bg);padding:12px;border-radius:8px;margin:12px 0;font-size:13px;line-height:1.6;">
+            <div><b>প্রশ্ন:</b> ${qShow}</div>
+            <div><b>আপনার উত্তর:</b> ${esc(userAns)}</div>
+            <div style="color:var(--success);font-weight:bold;"><b>আসল উত্তর (Correct Answer):</b> ${esc(q.answer)}</div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:14px;">
+            <button class="btn btn-secondary" style="margin:0;" onclick="showQuest()">A. Back</button>
+            <button class="btn btn-warning" style="margin:0;" onclick="openNextRemainingQuest()">B. বাকি থাকা প্রশ্নের উত্তর দিন</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+window.openNextRemainingQuest = async function() {
+  const [qSnap, ansSnap] = await Promise.all([
+    get(query(ref(db, 'quests'), orderByChild('createdAt'))),
+    get(ref(db, 'quest_answers/' + currentUser.serial))
+  ]);
+  const userAnswers = ansSnap.exists() ? ansSnap.val() : {};
+  let nextQuestId = null;
+  if (qSnap.exists()) {
+    // Oldest unanswered quest first
+    qSnap.forEach(child => {
+      if (!nextQuestId && !userAnswers[child.key]) {
+        nextQuestId = child.key;
+      }
+    });
+  }
+  if (nextQuestId) {
+    startQuest(nextQuestId);
+  } else {
+    playCustomSound('victory');
+    $('app').innerHTML = `
+      <div class="screen active">
+        <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Chain</span><span></span></div></header>
+        <div class="main-content">
+          <div class="card" style="text-align:center;padding:30px 16px;border-top:4px solid var(--success);">
+            <h2>🎉 কোন প্রশ্নের উত্তর দেওয়া বাকি নেই।</h2>
+            <p style="font-size:13px;color:var(--muted);margin:10px 0;">আপনি উপলব্ধ সব কোয়েস্ট প্রশ্নের উত্তর দিয়েছেন।</p>
+            <button class="btn" onclick="showQuest()">A. Back</button>
+          </div>
+        </div>
+      </div>
+    `;
   }
 };
 
@@ -1110,11 +1479,10 @@ window.submitBreakHintAnswer = async function(id, ans) {
   const qSnap = await get(ref(db, 'quests/' + id)); const q = qSnap.val();
   if(checkAnswerSmart(ans, q.answer)) {
     let finalAwardScore = Math.max(1, 10 - window.currentHintIndex);
-    await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: finalAwardScore });
+    await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: finalAwardScore, time: Date.now() });
     await update(ref(db, 'users/' + currentUser.serial), { score: (uCheckSnap.val().score || 0) + finalAwardScore });
     playFeedbackSound(true);
-    alert(`🎉 সঠিক উত্তর! প্রাপ্ত স্কোর: +${finalAwardScore}`);
-    showQuest();
+    renderQuestResultScreen(true, finalAwardScore, q, ans);
   } else {
     playFeedbackSound(false);
     toast('❌ ভুল বা অমিল উত্তর! আবার চেষ্টা করো।');
@@ -1124,11 +1492,11 @@ window.submitBreakHintAnswer = async function(id, ans) {
 window.failBreakHintFinal = async function(id) {
   const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
   if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
-  await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Failed/GivenUp", score: -5 });
+  const qSnap = await get(ref(db, 'quests/' + id)); const q = qSnap.val();
+  await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Failed/GivenUp", score: -5, time: Date.now() });
   await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uCheckSnap.val().score || 0) - 5) });
   playFeedbackSound(false);
-  alert('🧠 ১০টি হিন্ট শেষ! ৫ পয়েন্ট কেটে নেওয়া হলো।');
-  showQuest();
+  renderQuestResultScreen(false, -5, q, "Given Up");
 };
 
 window.submitQuestAnswer = async function(id, ans){
@@ -1140,12 +1508,11 @@ window.submitQuestAnswer = async function(id, ans){
   let isCorrect = (q.type === 'mcq') ? (ans.toLowerCase().trim() === targetCorrectAns.toLowerCase().trim()) : checkAnswerSmart(ans, targetCorrectAns);
   let minusPoints = q.negative ? parseInt(q.negative) : 0;
   let score = isCorrect ? parseInt(q.points) : -minusPoints;
-  await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: score });
+  await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: score, time: Date.now() });
   let newTotalScore = Math.max(0, (uCheckSnap.val().score || 0) + score);
   await update(ref(db, 'users/' + currentUser.serial), { score: newTotalScore });
   playFeedbackSound(isCorrect);
-  toast(isCorrect ? 'সঠিক উত্তর! পয়েন্ট যোগ হয়েছে।' : `ভুল বা অমিল উত্তর! ${minusPoints} পয়েন্ট কাটা গেল।`);
-  showQuest();
+  renderQuestResultScreen(isCorrect, score, q, ans);
 };
 
 // ==================== SPECIAL ZONE (✒️) ====================
@@ -1316,6 +1683,7 @@ window.submitFightRoomAnswer = async function(fid, ans) {
     return null;
   });
   if (!txResult.committed || !claimedQuestion) {
+    playCustomSound('alert');
     toast('⚠️ অন্য কেউ ইতিমধ্যেই সবার আগে উত্তর দিয়ে দিয়েছে!');
     return;
   }
@@ -1324,7 +1692,7 @@ window.submitFightRoomAnswer = async function(fid, ans) {
   const delta = isCorrect ? (parseInt(q.points)||0) : -(parseInt(q.negative)||0);
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uSnap.val().score || 0) + delta) });
-  playFeedbackSound(isCorrect);
+  playCustomSound(isCorrect ? 'victory' : 'point_cut');
   alert(isCorrect ? `🏆 তুমি সবার আগে সঠিক উত্তর দিয়েছো! +${delta} স্কোর!` : `❌ তুমি সবার আগে উত্তর দিয়েছো কিন্তু উত্তরটি ভুল! ${delta} স্কোর।`);
 };
 
@@ -1404,6 +1772,7 @@ window.castPollVote = async function(pid, optIndex) {
   const opt = (snap.val().options || [])[optIndex];
   if (!opt) return;
   await set(ref(db, `polls/${pid}/votes/${currentUser.serial}`), opt);
+  playCustomSound('point_gain');
   toast('আপনার ভোট গ্রহণ করা হয়েছে!');
 };
 
@@ -1500,6 +1869,7 @@ window.startPracticeSession = async function(sid) {
   if (fee > 0 && !hasPass) {
     if ((u.score || 0) < fee) return toast(`এন্ট্রি ফি (${fee} স্কোর) দেওয়ার মতো পর্যাপ্ত স্কোর নেই!`);
     await update(ref(db, 'users/' + u.serial), { score: (u.score || 0) - fee, practicePassPaidAt: Date.now() });
+    playCustomSound('purchase');
     toast(`এন্ট্রি ফি ${fee} স্কোর নেওয়া হলো (২০ দিনের জন্য ফ্রি পাস)।`);
   }
 
@@ -1598,6 +1968,7 @@ async function finishPracticeSession() {
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   const newScore = Math.max(0, (uSnap.val().score || 0) + netDelta);
   await update(ref(db, 'users/' + currentUser.serial), { score: newScore, lastPracticeAt: Date.now() });
+  playCustomSound(netDelta >= 0 ? 'victory' : 'point_cut');
 
   $('app').innerHTML = `
     <div class="screen active">
@@ -1617,7 +1988,7 @@ async function finishPracticeSession() {
   `;
 }
 
-// ==================== BATTLE ARENA (Mega Battle, T/F Battle, Paper Test) ====================
+// ==================== BATTLE ARENA ====================
 window.showBattle = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   currentScreenName = "battle";
@@ -1815,6 +2186,7 @@ async function finalizeAndUploadMCQFightResults() {
     timestamp: Date.now()
   });
   await update(ref(db, 'users/' + currentUser.serial), { score: finalScore });
+  playCustomSound(totalDelta >= 0 ? 'victory' : 'point_cut');
   alert(`🏁 Mega Battle সমাপ্ত!\n\nপ্রাপ্ত স্কোর পরিবর্তন: ${totalDelta >= 0 ? '+' : ''}${totalDelta}`);
   launchMCQFightStreamWindow();
 }
@@ -1914,7 +2286,7 @@ window.submitTFBattle = async function() {
   await set(ref(db, `tf_submissions/${window.tfId}/${currentUser.serial}`), { scoreAwarded: delta, right, wrong, timestamp: Date.now() });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uSnap.val().score || 0) + delta) });
-  playFeedbackSound(delta >= 0);
+  playCustomSound(delta >= 0 ? 'victory' : 'point_cut');
   alert(`⚖️ T/F Battle সমাপ্ত!\nসঠিক: ${right}, ভুল: ${wrong}\nমোট স্কোর পরিবর্তন: ${delta >= 0 ? '+' : ''}${delta}`);
   showTFBattleList();
 };
@@ -1973,7 +2345,7 @@ window.startPaperTest = async function(id) {
   let qHtml = '';
   (p.questions || []).forEach((q, idx) => {
     let optsHtml = '';
-    (q.options || []).forEach((opt, oIdx) => {
+    (q.options || []).forEach((opt) => {
       optsHtml += `<label style="display:block;padding:8px;margin-top:5px;border:1px solid var(--border);border-radius:6px;cursor:pointer;">
         <input type="radio" name="ptQ_${idx}" value="${esc(opt.trim())}" onchange="window.paperAnswers[${idx}]=this.value"> ${esc(opt.trim())}
       </label>`;
@@ -2032,7 +2404,7 @@ window.submitPaperTest = async function(auto = false) {
   await set(ref(db, `paper_submissions/${window.paperId}/${currentUser.serial}`), { scoreAwarded: delta, right, wrong, timestamp: Date.now() });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uSnap.val().score || 0) + delta) });
-  playFeedbackSound(delta >= 0);
+  playCustomSound(delta >= 0 ? 'victory' : 'point_cut');
   alert(`${auto ? '⏰ সময় শেষ! অটো-সাবমিট হয়েছে।\n' : ''}📝 Paper Test সমাপ্ত!\nসঠিক: ${right}, ভুল: ${wrong}\nস্কোর পরিবর্তন: ${delta >= 0 ? '+' : ''}${delta}`);
   showPaperTestList();
 };
@@ -2153,7 +2525,7 @@ window.deleteItemLive = function(dbNodePath, itemLabel) {
   }
 };
 
-// ==================== CONTACT CENTER (Friends, Groups, CO Chat, VIP Chat) ====================
+// ==================== CONTACT CENTER ====================
 window.showContact = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   currentScreenName = "contact";
@@ -2310,7 +2682,7 @@ window.filterFriendsList = function() {
   let html = '';
   Object.entries(window.allUsersCache || {}).forEach(([serial, u]) => {
     if(serial === currentUser.serial || u.isBlocked) return;
-    if(window.existingFriendsMap && window.existingFriendsMap[serial]) return; // Exclude existing friends
+    if(window.existingFriendsMap && window.existingFriendsMap[serial]) return;
     if(queryText && !(u.name||'').toLowerCase().includes(queryText) && !serial.toLowerCase().includes(queryText)) return;
     html += `<div class="card" style="display:flex; justify-content:space-between; align-items:center;">
       <div><strong>${esc(u.name)}</strong><br><small>${esc(serial)}</small></div>
@@ -2741,7 +3113,7 @@ window.openVIPCreatePollModal = function() {
   showModal(`
     <h3>📊 VIP বক্স পোল তৈরি করুন</h3>
     <input class="input" id="vpQ" placeholder="পোলের প্রশ্ন">
-    <input class="input" id="vpOpts" placeholder="অপশনগুলো কমা (,) দিয়ে আলাদা করুন">
+    <input class="input" id="vpOpts" placeholder="অপশনগুলো সেমিকোলন (;) দিয়ে আলাদা করুন">
     <button class="btn btn-vip" onclick="submitVIPPoll()">Publish Box Poll</button>
     <button class="btn btn-secondary" onclick="closeModal()">বাতিল</button>
   `);
@@ -2749,8 +3121,8 @@ window.openVIPCreatePollModal = function() {
 
 window.submitVIPPoll = async function() {
   const question = $('vpQ').value.trim();
-  const options = $('vpOpts').value.split(',').map(s=>s.trim()).filter(Boolean);
-  if (!question || options.length < 2) return toast('প্রশ্ন এবং কমপক্ষে ২টি অপশন দিন!');
+  const options = $('vpOpts').value.split(';').map(s=>s.trim()).filter(Boolean);
+  if (!question || options.length < 2) return toast('প্রশ্ন এবং কমপক্ষে ২টি অপশন সেমিকোলন (;) দিয়ে দিন!');
   await push(ref(db, 'vip_chat/polls'), { question, options, creatorName: currentUser.name, createdAt: Date.now() });
   closeModal();
 };
@@ -2784,6 +3156,7 @@ window.convertVIPTicketToScore = async function() {
     vipTickets: u.vipTickets - 1,
     score: (u.score || 0) + 100
   });
+  playCustomSound('purchase');
   closeModal();
   toast('১টি VIP Ticket-এর বদলে +১০০ স্কোর যোগ হয়েছে!');
 };
@@ -2801,6 +3174,7 @@ window.transferVIPTicket = async function() {
   const tgt = targetSnap.val();
   await update(ref(db, 'users/' + currentUser.serial), { vipTickets: me.vipTickets - 1 });
   await update(ref(db, 'users/' + target), { vipTickets: (tgt.vipTickets || 0) + 1, isVIP: true });
+  playCustomSound('purchase');
   closeModal();
   toast(`${tgt.name}-কে ১টি VIP Ticket সফলভাবে ট্রান্সফার করা হয়েছে!`);
 };
@@ -2834,6 +3208,7 @@ window.showCOPanel = function(){
         </div>
 
         <div class="nav-grid">
+          <div class="nav-btn" onclick="coAddYourChoiceUp()"><div class="icon">🛒</div><div class="label">Add Your Choice Up</div></div>
           <div class="nav-btn" onclick="coAddQuest()"><div class="icon">📚</div><div class="label">Add Quest</div></div>
           <div class="nav-btn" onclick="coAddLiveBattle()"><div class="icon">⚔️</div><div class="label">Mega Battle</div></div>
           <div class="nav-btn" onclick="coAddTFBattle()"><div class="icon">⚖️</div><div class="label">T/F Battle</div></div>
@@ -2869,6 +3244,193 @@ window.showCOPanel = function(){
     </div>
   `;
   loadCOSearchCache();
+};
+
+// ==================== CO: ADD YOUR CHOICE UP & REQUESTS ====================
+window.coAddYourChoiceUp = function() {
+  window.coPendingQrDataUrl = '';
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Add Your Choice Up 🛒</span><span></span></div></header>
+      <div class="main-content">
+
+        <div class="card" style="border-left:5px solid var(--accent);">
+          <h3>💎 প্রিমিয়াম প্যাক (MRP + QR আপলোড - ৫টি বক্স)</h3>
+          <p style="font-size:11px;color:var(--muted);margin:4px 0;">এক্ষেত্রে ইউজার MRP দেবে এবং এটি কখনো অটো-ডিলিট হবে না।</p>
+          <input class="input" id="upMrpTitle" placeholder="1. Title (শিরোনাম)">
+          <textarea class="input" id="upMrpDesc" rows="4" placeholder="2. Description (Enter দিয়ে নিচে নিচে লিখুন)"></textarea>
+          <input class="input" id="upMrpCoins" type="number" placeholder="3. Magic Coins (যেমন: 100)">
+          <input class="input" id="upMrpPrice" placeholder="4. MRP (যেমন: 99 টাকা)">
+          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">5. Add QR (ডিভাইসের গ্যালারি থেকে সিলেক্ট করুন):</label>
+          <input type="file" accept="image/*" class="input" id="upMrpQrFile" onchange="handleQRUpload(this)">
+          <div id="qrPreviewBox" style="margin-top:8px;text-align:center;"></div>
+          <button class="btn" onclick="publishChoiceUpMRP()">Publish MRP Pack</button>
+        </div>
+
+        <div class="card" style="border-left:5px solid #ff8f00;">
+          <h3>🪙 ম্যাজিক কয়েন প্যাক (৩টি বক্স)</h3>
+          <p style="font-size:11px;color:var(--muted);margin:4px 0;">এক্ষেত্রে ইউজার Magic Coins খরচ করে কিনবে।</p>
+          <input class="input" id="upCoinTitle" placeholder="1. Title (শিরোনাম)">
+          <textarea class="input" id="upCoinDesc" rows="4" placeholder="2. Description (Enter দিয়ে নিচে নিচে লিখুন)"></textarea>
+          <input class="input" id="upCoinCost" type="number" placeholder="3. Magic Coins (কত কয়েন লাগবে)">
+          <button class="btn btn-warning" onclick="publishChoiceUpCoin()">Publish Magic Coin Pack</button>
+        </div>
+
+        <div class="card">
+          <h3>📥 ইউজার Buy রিকোয়েস্টসমূহ (Approve / Reject)</h3>
+          <div id="coChoiceUpRequestsList" style="margin-top:8px;">লোড হচ্ছে...</div>
+        </div>
+
+        <div class="card">
+          <h3>📦 প্রকাশিত সব প্যাকসমূহ (Manual Delete)</h3>
+          <div id="coChoiceUpPacksList" style="margin-top:8px;">লোড হচ্ছে...</div>
+        </div>
+
+      </div>
+    </div>
+  `;
+
+  onValue(ref(db, 'your_choice_up_requests'), snap => {
+    const area = $('coChoiceUpRequestsList');
+    if (!area) return;
+    if (!snap.exists()) { area.innerHTML = '<small style="color:var(--muted);">কোনো রিকোয়েস্ট নেই।</small>'; return; }
+    let html = '';
+    Object.entries(snap.val()).reverse().forEach(([rid, r]) => {
+      let badgeColor = r.status === 'approved' ? 'var(--success)' : (r.status === 'rejected' ? 'var(--accent2)' : 'var(--warning)');
+      html += `
+        <div class="card" style="background:var(--bg);margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <b>${esc(r.userName || r.serial)} (${esc(r.serial)})</b>
+            <span class="status-tag" style="background:${badgeColor};">${esc((r.status || 'pending').toUpperCase())}</span>
+          </div>
+          <div style="font-size:12px;margin:4px 0;">প্যাক: <b>${esc(r.packTitle)}</b> | ${r.packType === 'mrp' ? 'MRP: ' + esc(r.mrp) : '🪙 Coins: ' + r.magicCoins}</div>
+          <div style="font-size:12px;color:var(--muted);">📱 মোবাইল: <span class="copyable">${esc(r.mobile)}</span> | ${fmtDate(r.createdAt)}</div>
+          <div class="flex-actions" style="margin-top:8px;">
+            ${r.status === 'pending' ? `
+              <button class="btn btn-success" onclick="handleChoiceUpRequest('${rid}', true)">✅ Approve</button>
+              <button class="btn btn-danger" onclick="handleChoiceUpRequest('${rid}', false)">❌ Reject</button>
+            ` : ''}
+            <button class="btn btn-secondary" onclick="deleteItemLive('your_choice_up_requests/${rid}','রিকোয়েস্ট')">🗑️ Delete</button>
+          </div>
+        </div>
+      `;
+    });
+    area.innerHTML = html;
+  });
+
+  onValue(ref(db, 'your_choice_up_packs'), snap => {
+    const area = $('coChoiceUpPacksList');
+    if (!area) return;
+    if (!snap.exists()) { area.innerHTML = '<small style="color:var(--muted);">কোনো প্যাক নেই।</small>'; return; }
+    let html = '';
+    Object.entries(snap.val()).reverse().forEach(([pid, p]) => {
+      html += `
+        <div class="card" style="background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <div>
+            <b>${esc(p.title)}</b> (${p.packType === 'mrp' ? 'MRP: ' + esc(p.mrp) : '🪙 ' + p.magicCoins})
+          </div>
+          <button class="btn btn-danger btn-sm" onclick="deleteItemLive('your_choice_up_packs/${pid}','প্যাক')">Delete</button>
+        </div>
+      `;
+    });
+    area.innerHTML = html;
+  });
+};
+
+window.handleQRUpload = function(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const img = new Image();
+    img.onload = function() {
+      const maxDim = 420;
+      let w = img.width, h = img.height;
+      if (w > maxDim || h > maxDim) {
+        if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+        else { w = Math.round((w * maxDim) / h); h = maxDim; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      window.coPendingQrDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      if ($('qrPreviewBox')) $('qrPreviewBox').innerHTML = `<img src="${window.coPendingQrDataUrl}" style="max-width:160px;border-radius:8px;border:1px solid var(--border);">`;
+      toast('QR কোড আপলোডের জন্য প্রস্তুত!');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+window.publishChoiceUpMRP = async function() {
+  const title = $('upMrpTitle').value.trim();
+  const description = $('upMrpDesc').value.trim();
+  const magicCoins = parseInt($('upMrpCoins').value) || 0;
+  const mrp = $('upMrpPrice').value.trim();
+  const qrData = window.coPendingQrDataUrl || '';
+  if (!title || !description || !mrp) return toast('Title, Description এবং MRP দেওয়া আবশ্যিক!');
+  await push(ref(db, 'your_choice_up_packs'), {
+    packType: 'mrp',
+    title,
+    description,
+    magicCoins,
+    mrp,
+    qrData,
+    createdAt: Date.now()
+  });
+  await set(ref(db, 'indicators/choice_up'), { timestamp: Date.now() });
+  playCustomSound('purchase');
+  toast('প্রিমিয়াম MRP প্যাক প্রকাশিত হয়েছে!');
+  coAddYourChoiceUp();
+};
+
+window.publishChoiceUpCoin = async function() {
+  const title = $('upCoinTitle').value.trim();
+  const description = $('upCoinDesc').value.trim();
+  const magicCoins = parseInt($('upCoinCost').value) || 0;
+  if (!title || !description || magicCoins <= 0) return toast('Title, Description এবং সঠিক Magic Coins দিন!');
+  await push(ref(db, 'your_choice_up_packs'), {
+    packType: 'coin',
+    title,
+    description,
+    magicCoins,
+    createdAt: Date.now()
+  });
+  await set(ref(db, 'indicators/choice_up'), { timestamp: Date.now() });
+  playCustomSound('purchase');
+  toast('Magic Coin প্যাক প্রকাশিত হয়েছে!');
+  coAddYourChoiceUp();
+};
+
+window.handleChoiceUpRequest = async function(rid, approve) {
+  const rSnap = await get(ref(db, `your_choice_up_requests/${rid}`));
+  if (!rSnap.exists()) return;
+  const r = rSnap.val();
+  if (r.status !== 'pending') return;
+
+  if (approve) {
+    const uRef = ref(db, 'users/' + r.serial);
+    const uSnap = await get(uRef);
+    if (uSnap.exists()) {
+      const u = uSnap.val();
+      const curCoins = u.magicCoins || 0;
+      if (r.packType === 'mrp' && r.magicCoins > 0) {
+        await update(uRef, { magicCoins: curCoins + r.magicCoins, magicCoinsUpdatedAt: Date.now() });
+      } else if (r.packType === 'coin') {
+        if (curCoins < (r.magicCoins || 0)) {
+          return toast('এই ইউজারের কাছে পর্যাপ্ত Magic Coins নেই!');
+        }
+        await update(uRef, { magicCoins: curCoins - r.magicCoins });
+      }
+    }
+    await update(ref(db, `your_choice_up_requests/${rid}`), { status: 'approved', reviewedAt: Date.now() });
+    playCustomSound('purchase');
+    toast('রিকোয়েস্ট Approve করা হয়েছে!');
+  } else {
+    await update(ref(db, `your_choice_up_requests/${rid}`), { status: 'rejected', reviewedAt: Date.now() });
+    playCustomSound('alert');
+    toast('রিকোয়েস্ট Reject করা হয়েছে!');
+  }
 };
 
 async function loadCOSearchCache() {
@@ -2921,6 +3483,7 @@ window.openCOMemberDetailPage = async function(serial) {
           <div><b>Serial Number:</b> <span class="copyable">${esc(u.serial)}</span></div>
           <div style="color:var(--accent2);"><b>🔒 Password:</b> <span class="copyable">${esc(u.password || '-')}</span></div>
           <div><b>Score:</b> <b id="scr_${u.serial}">${u.score || 0}</b></div>
+          <div><b>Magic Coins:</b> <b id="mc_${u.serial}">🪙 ${u.magicCoins || 0}</b></div>
           <div><b>Entry / Creation Date:</b> ${fmtDate(u.createdAt)}</div>
           <div><b>Last Active:</b> ${fmtDate(u.lastActive)}</div>
           <div><b>Mobile Number:</b> ${esc(u.mobile || '-')}</div>
@@ -2959,12 +3522,25 @@ function renderMemberActionControlsHTML(u) {
       ${!u.isCO ? `<button class="btn" onclick="openPromoteDemoteModal('${s}','${esc(u.name)}')">Promote / Demote</button>` : ''}
       <button class="btn btn-vip" onclick="openCOValueModal('${s}')">Value</button>
       <button class="btn btn-success" onclick="giveVIPTicketToUser('${s}')">🎫 +1 VIP Ticket</button>
+      <button class="btn btn-warning" onclick="giveMagicCoinsCO('${s}')">🪙 +Magic Coins</button>
       <button class="btn btn-danger" onclick="executePermanentDeleteUser('${s}','${esc(u.name)}')">Delete Account</button>
     </div>
   `;
 }
 
-// ==================== CO MANAGE USERS (7 SORT FORMATS + CO MSG PRIORITY) ====================
+window.giveMagicCoinsCO = async function(serial) {
+  const amt = parseInt(prompt('কত Magic Coins দেবেন? (মাইনাস দিতে চাইলে - লিখুন)'));
+  if (!amt || isNaN(amt)) return;
+  const snap = await get(ref(db, 'users/' + serial));
+  if (!snap.exists()) return;
+  const next = Math.max(0, (snap.val().magicCoins || 0) + amt);
+  await update(ref(db, 'users/' + serial), { magicCoins: next, magicCoinsUpdatedAt: Date.now() });
+  if ($(`mc_${serial}`)) $(`mc_${serial}`).textContent = `🪙 ${next}`;
+  playCustomSound(amt > 0 ? 'purchase' : 'point_cut');
+  toast(`Magic Coins আপডেট হয়েছে: ${next}`);
+};
+
+// ==================== CO MANAGE USERS (7 SORT FORMATS) ====================
 window.coManageUsers = async function(sortType){
   if (sortType) coSortFormat = sortType;
   const [usersSnap, coMsgSnap] = await Promise.all([
@@ -2976,7 +3552,7 @@ window.coManageUsers = async function(sortType){
   let users = [];
   if (usersSnap.exists()) {
     Object.entries(usersSnap.val()).forEach(([serial, u]) => {
-      if (serial === currentUser.serial) return; // Exclude CO's own profile
+      if (serial === currentUser.serial) return;
       const msgs = msgMap[serial] ? Object.values(msgMap[serial]) : [];
       const userSentMsgs = msgs.filter(m => m.sender === serial);
       const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
@@ -2992,7 +3568,6 @@ window.coManageUsers = async function(sortType){
 
   const tagWeight = { "CO": 4, "Plus-Member": 3, "Elder": 2, "Member": 1 };
   users.sort((a, b) => {
-    // Anyone who messaged CO stays on top with green light & counter
     if (a.hasMessagedCO !== b.hasMessagedCO) return a.hasMessagedCO ? -1 : 1;
     if (a.hasMessagedCO && b.hasMessagedCO && a.lastMsgTime !== b.lastMsgTime) return b.lastMsgTime - a.lastMsgTime;
 
@@ -3035,7 +3610,7 @@ window.coManageUsers = async function(sortType){
           <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span>
         </div>
         <div style="font-size:11px;color:var(--muted);margin:4px 0 8px 0;">
-          Serial: <span class="copyable">${esc(u.serial)}</span> | Date: ${relevantDate} | Score: <b id="scr_${u.serial}">${u.score || 0}</b>
+          Serial: <span class="copyable">${esc(u.serial)}</span> | Date: ${relevantDate} | Score: <b id="scr_${u.serial}">${u.score || 0}</b> | 🪙 <b id="mc_${u.serial}">${u.magicCoins || 0}</b>
         </div>
         ${renderMemberActionControlsHTML(u)}
       </div>
@@ -3055,6 +3630,7 @@ window.alterUserScoreLive = async function(serial, amount, isSelfCO = false) {
       await update(userRef, { score: newScore });
       if($('scr_' + serial)) $('scr_' + serial).textContent = newScore;
       if(isSelfCO && $('coOwnScoreVal')) $('coOwnScoreVal').textContent = newScore;
+      playCustomSound(amount >= 0 ? 'point_gain' : 'point_cut');
       toast(`স্কোর আপডেট হয়েছে: ${newScore}`);
     }
   } catch(e) { toast('স্কোর আপডেট ব্যর্থ হয়েছে!'); }
@@ -3109,6 +3685,7 @@ window.giveVIPTicketToUser = async function(serial) {
   if (!snap.exists()) return;
   const u = snap.val();
   await update(ref(db, 'users/' + serial), { vipTickets: (u.vipTickets || 0) + 1, isVIP: true });
+  playCustomSound('purchase');
   toast(`${u.name}-কে ১টি VIP Ticket দেওয়া হয়েছে!`);
 };
 
@@ -3125,7 +3702,7 @@ window.executePermanentDeleteUser = function(serial, name) {
   }
 };
 
-// ==================== CO CREATION FORMS ====================
+// ==================== CO CREATION FORMS (ALL USE SEMICOLON ';') ====================
 window.coAddQuest = function(){
   $('app').innerHTML = `
     <div class="screen active">
@@ -3134,7 +3711,7 @@ window.coAddQuest = function(){
         <select class="input" id="qType" onchange="adjustQuestInputs()"><option value="mcq">MCQ</option><option value="vsaq">VSAQ</option><option value="break_hint">Break Hint (১০টি হিন্ট)</option><option value="picture">Picture URL</option></select>
         <input class="input" id="qQ" placeholder="Question / Image URL">
         <input class="input" id="qCoAns" placeholder="Correct Answer (সঠিক উত্তর)">
-        <input class="input" id="qOpt" placeholder="Options (MCQ এর জন্য কমা দিয়ে আলাদা করুন)">
+        <input class="input" id="qOpt" placeholder="Options (MCQ এর জন্য সেমিকোলন ; দিয়ে আলাদা করুন)">
         <div id="hintInputsContainer" style="display:none; margin-top:10px;">
           <label style="font-size:12px; font-weight:bold; color:var(--warning);">১০টি হিন্ট ইনপুট দিন (পাইপ চিহ্ন | দিয়ে আলাদা করুন):</label>
           <textarea class="input" id="qHints" rows="4" placeholder="হিন্ট১|হিন্ট২|হিন্ট৩..."></textarea>
@@ -3151,7 +3728,7 @@ window.adjustQuestInputs = function() {
 };
 window.saveQuest = async function(){
   const type = $('qType').value; const question = $('qQ').value.trim();
-  const answer = $('qCoAns').value.trim(); const options = $('qOpt').value.split(',');
+  const answer = $('qCoAns').value.trim(); const options = $('qOpt').value.split(';').map(s=>s.trim()).filter(Boolean);
   const points = parseInt($('qPoints').value) || 0; const negative = parseInt($('qNegative').value) || 0;
   const hints = $('qHints') ? $('qHints').value.trim() : "";
   if(!question || !answer) return toast('প্রশ্ন ও সঠিক উত্তর দেওয়া আবশ্যিক!');
@@ -3171,8 +3748,8 @@ window.coAddLiveBattle = function() {
           <input class="input" id="btMegaTitle" placeholder="শিরোনাম">
           <input class="input" id="btMegaTag" placeholder="Tag (যেমন: History / All)">
           <input class="input" id="btMegaDuration" type="number" placeholder="মোট সক্রিয় সময়সীমা (মিনিট)">
-          <p style="margin-top:10px;font-size:11px;color:var(--accent)">ফরম্যাট (নামের আগে * দিলে বানান একদম ঠিক থাকতে হবে, না দিলে Fuzzy ম্যাচিং হবে):<br>mcq|প্রশ্ন|সঠিক উত্তর|অপশন১,অপশন২,অপশন৩|10|2<br>vsaq|প্রশ্ন|উত্তর||10|2</p>
-          <textarea class="input" id="btMegaRawString" rows="10" style="font-family:monospace;font-size:12px;" placeholder="mcq|ভারতের রাজধানী?|নতুন দিল্লি|কলকাতা,নতুন দিল্লি,মুম্বাই|10|2"></textarea>
+          <p style="margin-top:10px;font-size:11px;color:var(--accent)">ফরম্যাট (অপশনগুলো সেমিকোলন ; দিয়ে আলাদা করুন):<br>mcq|প্রশ্ন|সঠিক উত্তর|অপশন১;অপশন২;অপশন৩|10|2<br>vsaq|প্রশ্ন|উত্তর||10|2</p>
+          <textarea class="input" id="btMegaRawString" rows="10" style="font-family:monospace;font-size:12px;" placeholder="mcq|ভারতের রাজধানী?|নতুন দিল্লি|কলকাতা;নতুন দিল্লি;মুম্বাই|10|2"></textarea>
           <button class="btn btn-danger" onclick="publishMegaBattleExamEngine()">Publish Mega Battle</button>
         </div>
       </div>
@@ -3195,7 +3772,7 @@ window.publishMegaBattleExamEngine = async function() {
         type: parts[0].trim().toLowerCase(),
         question: parts[1].trim(),
         answer: parts[2].trim(),
-        options: parts[3] ? parts[3].split(',') : [],
+        options: parts[3] ? parts[3].split(';').map(s=>s.trim()).filter(Boolean) : [],
         points: parseInt(parts[4]) || 10,
         negative: parseInt(parts[5]) || 0
       });
@@ -3266,7 +3843,7 @@ window.coAddPaperTest = function() {
   `;
 };
 
-window.publishPaperTest = async function() {
+  window.publishPaperTest = async function() {
   const title = $('ptTitleBox').value.trim();
   const hrs = parseFloat($('ptLiveHoursBox').value.trim());
   const durationStr = $('ptTimerBox').value.trim();
@@ -3277,12 +3854,25 @@ window.publishPaperTest = async function() {
     raw.split('\n').forEach(l => {
       if (!l.trim()) return;
       const p = l.split('|');
-      qs.push({ question: p[0].trim(), options: p[1].split(';').map(s=>s.trim()).filter(Boolean), answer: p[2].trim(), pos: parseInt(p[3])||5, neg: parseInt(p[4])||0 });
+      qs.push({
+        question: p[0].trim(),
+        options: p[1].split(';').map(s=>s.trim()).filter(Boolean),
+        answer: p[2].trim(),
+        pos: parseInt(p[3])||5,
+        neg: parseInt(p[4])||0
+      });
     });
     if (!qs.length) throw new Error();
-    await push(ref(db, 'paper_tests'), { title, durationStr, questions: qs, endTimestamp: Date.now() + (hrs * 3600000), createdAt: Date.now() });
+    await push(ref(db, 'paper_tests'), {
+      title,
+      durationStr,
+      questions: qs,
+      endTimestamp: Date.now() + (hrs * 3600000),
+      createdAt: Date.now()
+    });
     await set(ref(db, 'indicators/live_battles'), { timestamp: Date.now() });
-    toast('Paper Test লাইভ হয়েছে!'); showCOPanel();
+    toast('Paper Test লাইভ হয়েছে!');
+    showCOPanel();
   } catch (e) { alert('❌ ফরম্যাট সঠিক নয়!'); }
 };
 
@@ -3304,7 +3894,7 @@ window.coAddSpecialZone = function() {
           </select>
           <input class="input" id="spQText" placeholder="প্রশ্ন লিখুন">
           <input class="input" id="spQAns" placeholder="সঠিক উত্তর">
-          <input class="input" id="spQOpts" placeholder="MCQ হলে অপশনগুলো কমা (,) দিয়ে লিখুন">
+          <input class="input" id="spQOpts" placeholder="MCQ হলে অপশনগুলো সেমিকোলন (;) দিয়ে লিখুন">
           <input class="input" id="spQPos" type="number" value="10" placeholder="পজেটিভ পয়েন্ট">
           <input class="input" id="spQNeg" type="number" value="2" placeholder="নেগেটিভ পয়েন্ট">
           <button class="btn btn-success" onclick="saveSpecialZoneQ()">Publish Question</button>
@@ -3319,14 +3909,15 @@ window.saveSpecialZoneQ = async function() {
   const type = $('spQType').value;
   const question = $('spQText').value.trim();
   const answer = $('spQAns').value.trim();
-  const options = $('spQOpts').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const options = $('spQOpts').value.split(';').map(s=>s.trim()).filter(Boolean);
   const points = parseInt($('spQPos').value) || 0;
   const negative = parseInt($('spQNeg').value) || 0;
   if (!question || !answer) return toast('প্রশ্ন ও উত্তর দিন!');
   const node = target === 'fight_room' ? 'elder_fight_room' : `special_questions/${target}`;
   await push(ref(db, node), { type, question, answer, options, points, negative, createdAt: Date.now() });
   await set(ref(db, 'indicators/special_zone'), { timestamp: Date.now() });
-  toast('Special Zone প্রশ্ন প্রকাশিত হয়েছে!'); showCOPanel();
+  toast('Special Zone প্রশ্ন প্রকাশিত হয়েছে!');
+  showCOPanel();
 };
 
 window.coAddPoll = function() {
@@ -3337,7 +3928,7 @@ window.coAddPoll = function() {
         <div class="card">
           <h3>নতুন ভোটিং পোল তৈরি করুন</h3>
           <input class="input" id="pollQ" placeholder="পোলের প্রশ্ন">
-          <input class="input" id="pollOpts" placeholder="অপশনগুলো কমা (,) দিয়ে আলাদা করুন">
+          <input class="input" id="pollOpts" placeholder="অপশনগুলো সেমিকোলন (;) দিয়ে আলাদা করুন">
           <button class="btn" onclick="saveNewPoll()">Publish Poll</button>
         </div>
       </div>
@@ -3347,12 +3938,13 @@ window.coAddPoll = function() {
 
 window.saveNewPoll = async function() {
   const question = $('pollQ').value.trim();
-  const options = $('pollOpts').value.split(',').map(s=>s.trim()).filter(Boolean);
-  if (!question || options.length < 2) return toast('প্রশ্ন এবং কমপক্ষে ২টি অপশন দিন!');
+  const options = $('pollOpts').value.split(';').map(s=>s.trim()).filter(Boolean);
+  if (!question || options.length < 2) return toast('প্রশ্ন এবং কমপক্ষে ২টি অপশন সেমিকোলন (;) দিয়ে দিন!');
   await push(ref(db, 'polls'), { question, options, createdAt: Date.now() });
   await set(ref(db, 'indicators/polls'), { timestamp: Date.now() });
   handlePushNotification("New Poll!", question);
-  toast('পোল প্রকাশিত হয়েছে!'); showCOPanel();
+  toast('পোল প্রকাশিত হয়েছে!');
+  showCOPanel();
 };
 
 window.coManagePractice = async function() {
@@ -3402,12 +3994,17 @@ window.publishPracticeSet = async function() {
     raw.split('\n').forEach(l => {
       if (!l.trim()) return;
       const p = l.split('|');
-      qs.push({ question: p[0].trim(), options: p[1].split(';').map(s=>s.trim()).filter(Boolean), answer: p[2].trim() });
+      qs.push({
+        question: p[0].trim(),
+        options: p[1].split(';').map(s=>s.trim()).filter(Boolean),
+        answer: p[2].trim()
+      });
     });
     if (!qs.length) throw new Error();
     await push(ref(db, 'practice_sets'), { title, questions: qs, createdAt: Date.now() });
     await set(ref(db, 'indicators/practice_ground'), { timestamp: Date.now() });
-    toast('প্র্যাকটিস সেট পাবলিশ হয়েছে!'); showCOPanel();
+    toast('প্র্যাকটিস সেট পাবলিশ হয়েছে!');
+    showCOPanel();
   } catch (e) { alert('❌ ফরম্যাট সঠিক নয়!'); }
 };
 
@@ -3427,12 +4024,16 @@ window.coShareLinkScreen = function() {
     </div>
   `;
 };
+
 window.saveSharedLink = async function() {
-  const title = $('lnTitle').value.trim(); const url = $('lnUrl').value.trim(); const description = $('lnDesc').value.trim();
+  const title = $('lnTitle').value.trim();
+  const url = $('lnUrl').value.trim();
+  const description = $('lnDesc').value.trim();
   if(!title || !url) return toast('নাম ও লিঙ্ক দেওয়া আবশ্যক!');
   if(!isValidURL(url)) return toast('সঠিক ইউআরএল (https:// সহ) দিন!');
   await push(ref(db, 'shared_links'), { title, url, description, createdAt: Date.now() });
-  toast('লিঙ্কটি পাবলিশ করা হয়েছে!'); showCOPanel();
+  toast('লিঙ্কটি পাবলিশ করা হয়েছে!');
+  showCOPanel();
 };
 
 window.coAddContent = function(){
@@ -3458,35 +4059,48 @@ window.coAddContent = function(){
 };
 
 window.saveBoardNotice = async function() {
-  const text = $('boardNoticeT').value.trim(); const lastDate = $('boardNoticeD').value;
+  const text = $('boardNoticeT').value.trim();
+  const lastDate = $('boardNoticeD').value;
   if(!text || !lastDate) return toast('নোটিশ এবং লাস্ট ডেট দুটোই দাও!');
   await set(ref(db, 'notice_board'), { text, lastDate, createdAt: Date.now() });
   await set(ref(db, 'indicators/notice_board'), { timestamp: Date.now() });
   handlePushNotification("Notice Board Update", text);
-  toast('নোটিশ বোর্ড আপডেট হয়েছে!'); showCOPanel();
+  toast('নোটিশ বোর্ড আপডেট হয়েছে!');
+  showCOPanel();
 };
 
 window.saveCOLiterature = async function(){
-  const title = $('cTitle').value.trim(); const desc = $('cDesc').value.trim();
+  const title = $('cTitle').value.trim();
+  const desc = $('cDesc').value.trim();
   if(!title || !desc) return toast('সব ঘর পূরণ করো!');
   await push(ref(db, 'literature'), { title, desc, authorName: 'CO', createdAt: Date.now() });
   await set(ref(db, 'indicators/literature'), { timestamp: Date.now() });
   handlePushNotification("New Literature", title);
-  toast('লিটারেচার পাবলিশ হয়েছে!'); showCOPanel();
+  toast('লিটারেচার পাবলিশ হয়েছে!');
+  showCOPanel();
 };
 
 window.saveScrollTag = async function() {
-  const text = $('tagText').value.trim(); const lastDate = $('tagDate').value;
+  const text = $('tagText').value.trim();
+  const lastDate = $('tagDate').value;
   if(!text || !lastDate) return toast('সব ঘর পূরণ করো!');
   await set(ref(db, 'scroll_tag'), { text, lastDate });
-  toast('লাল লাইনের নোটিশ আপডেট হয়েছে!'); showCOPanel();
+  toast('লাল লাইনের নোটিশ আপডেট হয়েছে!');
+  showCOPanel();
 };
 
 window.promoteToCO = async function(){
-  const s = $('newCoSerial').value.trim(); if(!s) return toast('সিরিয়াল নাম্বার বসাও');
-  const userRef = ref(db, 'users/' + s); const snap = await get(userRef);
-  if(snap.exists()){ await update(userRef, { isCO: true, tag: 'CO' }); toast('সফলভাবে CO করা হয়েছে!'); showCOPanel(); }
-  else { toast('ভুল সিরিয়াল নাম্বার!'); }
+  const s = $('newCoSerial').value.trim();
+  if(!s) return toast('সিরিয়াল নাম্বার বসাও');
+  const userRef = ref(db, 'users/' + s);
+  const snap = await get(userRef);
+  if(snap.exists()){
+    await update(userRef, { isCO: true, tag: 'CO' });
+    toast('সফলভাবে CO করা হয়েছে!');
+    showCOPanel();
+  } else {
+    toast('ভুল সিরিয়াল নাম্বার!');
+  }
 };
 
 window.coContactMembers = function() {
@@ -3543,7 +4157,8 @@ window.openCOReplyStream = function(userSerial, name) {
 };
 
 window.sendCOReply = async function(userSerial) {
-  const txt = $('coReplyInput').value.trim(); if(!txt) return;
+  const txt = $('coReplyInput').value.trim();
+  if(!txt) return;
   await push(ref(db, 'co_messages/' + userSerial), { sender: currentUser.serial, text: txt, time: Date.now(), userName: 'CO' });
   $('coReplyInput').value = '';
 };
@@ -3558,6 +4173,7 @@ window.triggerSmartQuestReset = async function() {
       Object.keys(snap.val()).forEach(serial => { updates[`users/${serial}/score`] = 0; });
       await update(ref(db), updates);
     }
+    playCustomSound('alert');
     alert("🔄 কোয়েস্ট তালিকা এবং সমস্ত মেম্বার স্কোর ০ করে রিসেট করা হয়েছে!");
     showCOPanel();
   }
