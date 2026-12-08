@@ -51,6 +51,7 @@ header{
 .status-tag.elder{background:#5e35b1;}
 .status-tag.vip{background:var(--vip);}
 .status-tag.coin{background:#ff8f00;color:#fff;}
+.status-tag.val{background:#00695c;color:#fff;}
 .network-dot{ width:10px;height:10px;border-radius:50%; background:#4caf50;display:inline-block;flex-shrink:0;}
 .network-dot.offline{background:#f44336}
 .notice-ticker{
@@ -92,7 +93,7 @@ header{
   width:100%;padding:10px 12px; background:var(--card); border:1px solid var(--border);
   border-radius:8px; color:var(--text); font-size:14px; margin-top:8px;
 }
-textarea.input { resize: vertical; }
+textarea.input { resize: vertical; font-family: inherit; }
 .hms-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px;}
 .hms-grid label{font-size:11px;color:var(--muted);display:block;margin-bottom:2px;}
 .hms-grid .input{margin-top:0;padding:8px 10px;}
@@ -174,6 +175,13 @@ textarea.input { resize: vertical; }
   color: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px;
   box-shadow: 0 4px 10px rgba(255, 143, 0, 0.25);
 }
+.chat-composer {
+  position:fixed;bottom:0;left:0;right:0;max-width:600px;margin:0 auto;padding:10px;background:var(--card);
+  display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--border);z-index:100;
+}
+.chat-textarea {
+  margin:0;resize:none;min-height:42px;max-height:110px;overflow-y:auto;line-height:1.4;
+}
 </style>
 </head>
 <body>
@@ -204,6 +212,7 @@ let currentUser = null;
 const STORAGE_KEY = "yourchoice_user";
 const TAB_KEY = "yourchoice_tab_lock";
 let userSyncListenerAttached = false;
+let userSyncUnsub = null;
 let globalIndicatorsAttached = false;
 let networkListenersAttached = false;
 let tabLockAttached = false;
@@ -212,6 +221,7 @@ let lastExpiryCheckAt = 0;
 let currentScreenName = "home";
 let pendingDeepLink = null;
 let coSortFormat = "score_desc";
+let brightnessSaveTimer = null;
 
 // Screen-level listener & timer cleanup registry
 const screenUnsubs = [];
@@ -255,6 +265,24 @@ function esc(str) {
     .replace(/'/g, "&#39;");
 }
 
+function linkifyEsc(str) {
+  if (str === null || str === undefined) return "";
+  const s = String(str);
+  const urlRegex = /(https?:\/\/[^\s<>"']+)/g;
+  let out = "";
+  let lastIdx = 0;
+  let m;
+  while ((m = urlRegex.exec(s)) !== null) {
+    out += esc(s.slice(lastIdx, m.index));
+    const rawUrl = m[0];
+    const safeUrl = esc(rawUrl);
+    out += `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;word-break:break-all;" onclick="event.stopPropagation()">${safeUrl}</a>`;
+    lastIdx = m.index + rawUrl.length;
+  }
+  out += esc(s.slice(lastIdx));
+  return out;
+}
+
 function jsArg(val) {
   return esc(JSON.stringify(String(val ?? '')));
 }
@@ -266,7 +294,6 @@ function fmtDate(ts) {
   return d.toLocaleDateString('bn-BD') + " " + d.toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
 }
 
-// Hours / Minutes / Seconds formatting helpers
 function formatHMSBn(ms) {
   const totalSecs = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(totalSecs / 3600);
@@ -321,7 +348,7 @@ function getQuestTypeLabel(type) {
   if (t === 'mcq') return 'MCQ';
   if (t === 'vsaq') return 'VSAQ';
   if (t === 'break_hint') return 'Break Hint';
-  if (t === 'picture') return 'Picture';
+  if (t === 'picture') return 'PBQ (Picture)';
   return (type || 'Quest').toUpperCase();
 }
 
@@ -340,7 +367,7 @@ function getTagClass(tag) {
 }
 
 function isUserVIP(u) {
-  return Boolean(u && (u.isVIP || (u.vipTickets && u.vipTickets > 0) || u.isCO));
+  return Boolean(u && (u.isVIP || u.isCO));
 }
 
 function toast(msg){
@@ -348,13 +375,20 @@ function toast(msg){
   t.textContent = msg;
   t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;padding:10px 20px;border-radius:8px;z-index:3000;font-size:13px;box-shadow:0 4px 10px rgba(0,0,0,0.2);max-width:90%;text-align:center;';
   document.body.appendChild(t);
-  setTimeout(()=>t.remove(), 2400);
+  setTimeout(()=>t.remove(), 2500);
 }
 window.toast = toast;
 
 // ==================== 5 CUSTOM MUSICS / SOUNDS ====================
+function getMuteState() {
+  if (currentUser?.settings && typeof currentUser.settings.muted === 'boolean') {
+    return currentUser.settings.muted;
+  }
+  return localStorage.getItem("yc_mute_state") === "true";
+}
+
 window.playCustomSound = function(type) {
-  if (localStorage.getItem("yc_mute_state") === "true") return;
+  if (getMuteState()) return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
@@ -456,6 +490,12 @@ document.addEventListener('keydown', function(e) {
   }
 }, true);
 
+window.autoResizeChatTextarea = function(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 110) + 'px';
+};
+
 function checkTabLock(){
   if (tabLockAttached) return;
   tabLockAttached = true;
@@ -471,13 +511,27 @@ function checkTabLock(){
 }
 
 function applySavedThemeAndBrightness() {
-  const savedTheme = localStorage.getItem("yc_theme") || "light";
+  const st = currentUser?.settings || {};
+  const savedTheme = st.theme || localStorage.getItem("yc_theme") || "light";
   document.documentElement.setAttribute("data-theme", savedTheme);
-  const savedVal = localStorage.getItem("yc_brightness") || "100";
+  localStorage.setItem("yc_theme", savedTheme);
+
+  const savedVal = st.brightness !== undefined ? String(st.brightness) : (localStorage.getItem("yc_brightness") || "100");
+  localStorage.setItem("yc_brightness", savedVal);
   const opacity = (100 - parseInt(savedVal)) / 100;
   if($('brightnessLayer')) $('brightnessLayer').style.backgroundColor = `rgba(0, 0, 0, ${opacity * 0.85})`;
-  const blueCutActive = localStorage.getItem("yc_bluecut") === "true";
+  if($('brightRange')) $('brightRange').value = savedVal;
+
+  const blueCutActive = typeof st.bluecut === 'boolean' ? st.bluecut : (localStorage.getItem("yc_bluecut") === "true");
+  localStorage.setItem("yc_bluecut", blueCutActive.toString());
   if($('bluelight')) $('bluelight').style.display = blueCutActive ? 'block' : 'none';
+
+  const muted = typeof st.muted === 'boolean' ? st.muted : (localStorage.getItem("yc_mute_state") === "true");
+  localStorage.setItem("yc_mute_state", muted.toString());
+  if ($('muteBtn')) {
+    $('muteBtn').className = muted ? 'btn btn-danger btn-sm' : 'btn btn-success btn-sm';
+    $('muteBtn').textContent = muted ? '🔇 Muted' : '🔊 Sound On';
+  }
 }
 
 function getLevenshteinDistance(a, b) {
@@ -514,6 +568,13 @@ function checkAnswerSmart(userAns, correctAns) {
 
 function isValidURL(string) {
   try { new URL(string); return true; } catch (_) { return false; }
+}
+
+function isValidImageSrc(str) {
+  if (!str) return false;
+  const s = String(str).trim();
+  if (s.startsWith('data:image/')) return true;
+  return isValidURL(s);
 }
 
 async function checkMagicCoinsExpiry(u) {
@@ -597,7 +658,7 @@ async function runAutoExpiryCheck(){
 }
 
 function handlePushNotification(title, body) {
-  if (localStorage.getItem("yc_mute_state") === "true") return;
+  if (getMuteState()) return;
   if (!("Notification" in window)) return;
   if (Notification.permission === "granted") new Notification(title, { body });
   else if (Notification.permission !== "denied") {
@@ -607,9 +668,10 @@ function handlePushNotification(title, body) {
 
 function refreshIndicatorBadges() {
   const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground', 'choice_up', 'notice_board'];
+  const seenMap = currentUser?.seenIndicators || {};
   sections.forEach(sec => {
     const ts = window._indicatorTimestamps?.[sec] || 0;
-    const lastSeen = parseInt(localStorage.getItem(`seen_${sec}`) || "0");
+    const lastSeen = parseInt(seenMap[sec] || "0");
     const hasNew = ts > lastSeen;
     if($(`dot_${sec}`)) $(`dot_${sec}`).style.display = hasNew ? 'block' : 'none';
     if($(`new_${sec}`)) $(`new_${sec}`).style.display = hasNew ? 'block' : 'none';
@@ -641,7 +703,12 @@ function listenForGlobalIndicators() {
 }
 
 function markSectionAsSeen(sec) {
-  localStorage.setItem(`seen_${sec}`, Date.now().toString());
+  const nowTs = Date.now();
+  if (currentUser?.serial) {
+    if (!currentUser.seenIndicators) currentUser.seenIndicators = {};
+    currentUser.seenIndicators[sec] = nowTs;
+    set(ref(db, `users/${currentUser.serial}/seenIndicators/${sec}`), nowTs).catch(()=>{});
+  }
   if($(`dot_${sec}`)) $(`dot_${sec}`).style.display = 'none';
   if($(`new_${sec}`)) $(`new_${sec}`).style.display = 'none';
 }
@@ -651,16 +718,17 @@ function checkNewPollPopup() {
   pollPopupCheckedThisSession = true;
   get(ref(db, 'polls')).then(snap => {
     if (!snap.exists() || !currentUser || currentUser.isBlocked) return;
-    const seenPolls = JSON.parse(localStorage.getItem('yc_seen_polls_' + currentUser.serial) || '[]');
+    const seenPolls = currentUser.seenPolls || {};
     const entries = Object.entries(snap.val()).reverse();
     for (let [pid, p] of entries) {
-      if (!seenPolls.includes(pid)) {
-        seenPolls.push(pid);
-        localStorage.setItem('yc_seen_polls_' + currentUser.serial, JSON.stringify(seenPolls));
+      if (!seenPolls[pid]) {
+        if (!currentUser.seenPolls) currentUser.seenPolls = {};
+        currentUser.seenPolls[pid] = true;
+        set(ref(db, `users/${currentUser.serial}/seenPolls/${pid}`), true).catch(()=>{});
         playCustomSound('alert');
         showModal(`
           <h3 style="color:var(--accent)">📊 নতুন পোল এসেছে!</h3>
-          <p style="margin:12px 0;font-weight:bold;">${esc(p.question)}</p>
+          <p style="margin:12px 0;font-weight:bold;">${linkifyEsc(p.question)}</p>
           <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">আপনি চাইলে এখনই ভোট দিতে পারেন অথবা পরে Poll সেকশন থেকে উত্তর দিতে পারবেন।</p>
           <div style="display:flex;gap:8px;">
             <button class="btn" onclick="closeModal(); showPollScreen(${jsArg(pid)})">ভোট দিতে যান</button>
@@ -673,7 +741,7 @@ function checkNewPollPopup() {
   }).catch(()=>{});
 }
 
-// ==================== AUTH & RECOVERY ====================
+// ==================== AUTH & RECOVERY (REQ #1) ====================
 function renderAuth(){
   clearScreenListeners();
   currentScreenName = "auth";
@@ -685,16 +753,7 @@ function renderAuth(){
         <hr style="border-color:var(--border);margin-bottom:12px;">
         <h4 style="text-align:center;color:var(--muted);margin-bottom:4px;">নতুন অ্যাকাউন্ট তৈরি করুন</h4>
         <input type="text" class="input" id="name" placeholder="তোমার নাম (Username)">
-        <input type="password" class="input" id="password" placeholder="একটি পাসওয়ার্ড তৈরি করো (অপশনাল)">
-        <input type="text" class="input" id="regMobile" placeholder="মোবাইল নম্বর (অপশনাল)">
-        <input type="text" class="input" id="regSchool" placeholder="স্কুলের নাম (অপশনাল)">
-        <input type="text" class="input" id="regClass" placeholder="ক্লাস (অপশনাল)">
-        <input type="text" class="input" id="regRollCat" placeholder="রোল ক্যাটাগরি (যেমন: রোল/শাখা)">
-        <select class="input" id="regGender">
-          <option value="">লিঙ্গ নির্বাচন করো (Boy / Girl)</option>
-          <option value="Boy">Boy (ছেলে)</option>
-          <option value="Girl">Girl (মেয়ে)</option>
-        </select>
+        <input type="password" class="input" id="password" placeholder="একটি পাসওয়ার্ড তৈরি করো">
         <button class="btn btn-success" onclick="login()">Login / Register</button>
       </div>
     </div>
@@ -707,10 +766,9 @@ window.toggleAuthMode = function(isRecovery){
   if(isRecovery && card){
     card.innerHTML = `
       <h2 style="text-align:center;margin-bottom:10px;color:var(--warning);">🔑 অ্যাকাউন্ট রিকভারি</h2>
-      <p style="font-size:13px; color:var(--muted); text-align:center; margin-bottom:12px;">শুধুমাত্র তোমার <b>নাম</b> ও <b>সিরিয়াল নাম্বার</b> দিয়েই নিজের প্রোফাইল খুলতে পারবে!</p>
-      <input type="text" class="input" id="recoveryName" placeholder="তোমার নাম (Username)">
+      <p style="font-size:13px; color:var(--muted); text-align:center; margin-bottom:12px;">তোমার <b>সিরিয়াল নাম্বার</b> ও <b>পাসওয়ার্ড</b> দিয়ে নিজের প্রোফাইল খুলতে পারবে!</p>
       <input type="text" class="input" id="recoverySerial" placeholder="Serial No (যেমন: YC_XXXXXX)">
-      <input type="password" class="input" id="recoveryPass" placeholder="পাসওয়ার্ড (যদি মনে থাকে - অপশনাল)">
+      <input type="password" class="input" id="recoveryPass" placeholder="পাসওয়ার্ড">
       <button class="btn btn-warning btn-lg" onclick="recoverAccount()">প্রোফাইল খুলুন (Recover)</button>
       <button class="btn btn-secondary" style="margin-top:12px;" onclick="renderAuth()">← নতুন অ্যাকাউন্ট তৈরি করতে ফিরে যান</button>
     `;
@@ -720,7 +778,7 @@ window.toggleAuthMode = function(isRecovery){
 window.login = async function(){
   const name = $('name').value.trim();
   const password = $('password').value.trim();
-  if(!name){ toast('তোমার নাম দেওয়া বাধ্যতামূলক!'); return; }
+  if(!name || !password){ toast('তোমার নাম ও পাসওয়ার্ড দুটোই দেওয়া বাধ্যতামূলক!'); return; }
   toast('অ্যাকাউন্ট তৈরি হচ্ছে...');
   try {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -731,12 +789,12 @@ window.login = async function(){
     currentUser = {
       name,
       serial: generatedSerial,
-      password: password || '',
-      mobile: $('regMobile')?.value.trim() || '',
-      school: $('regSchool')?.value.trim() || '',
-      class: $('regClass')?.value.trim() || '',
-      rollCategory: $('regRollCat')?.value.trim() || '',
-      gender: $('regGender')?.value || '',
+      password,
+      mobile: '',
+      school: '',
+      class: '',
+      rollCategory: '',
+      gender: '',
       isCO: false,
       tag: 'Member',
       score: 0,
@@ -757,21 +815,18 @@ window.login = async function(){
   } catch(e) { toast('কানেকশন এরর!'); }
 };
 
-window.recoverAccount = async function(customSerial, customPass, customName){
-  const name = (customName || $('recoveryName')?.value || '').trim();
+window.recoverAccount = async function(customSerial, customPass){
   const serial = (customSerial || $('recoverySerial')?.value || '').trim();
-  const password = (customPass || $('recoveryPass')?.value || '').trim();
-  if(!serial || (!name && !password)){ toast('সিরিয়াল নাম্বার এবং নাম (অথবা পাসওয়ার্ড) দিন!'); return; }
+  const password = (customPass !== undefined ? customPass : ($('recoveryPass')?.value || '')).trim();
+  if(!serial || !password){ toast('সিরিয়াল নাম্বার এবং পাসওয়ার্ড দুটোই দিন!'); return; }
   toast('প্রোফাইল খোঁজা হচ্ছে...');
   try {
     const snap = await get(ref(db, 'users/' + serial));
     if(snap.exists()){
       let fetchedUser = snap.val();
-      const nameMatched = name && fetchedUser.name && fetchedUser.name.trim().toLowerCase() === name.toLowerCase();
-      const passMatched = password && fetchedUser.password && fetchedUser.password === password;
-      if(!nameMatched && !passMatched) {
+      if(!fetchedUser.password || fetchedUser.password !== password) {
         playCustomSound('alert');
-        toast('নাম অথবা পাসওয়ার্ড এই সিরিয়ালের সাথে মেলেনি!');
+        toast('পাসওয়ার্ড এই সিরিয়ালের সাথে মেলেনি!');
         return;
       }
       currentUser = fetchedUser;
@@ -789,10 +844,9 @@ async function handleStartupURLParams() {
   if (!params.toString()) return;
   const recSerial = params.get('recover');
   const recKey = params.get('key');
-  const recName = params.get('name');
-  if (recSerial && (recKey || recName)) {
+  if (recSerial && recKey) {
     window.history.replaceState({}, document.title, window.location.pathname);
-    await window.recoverAccount(recSerial, recKey ? decodeURIComponent(recKey) : '', recName ? decodeURIComponent(recName) : '');
+    await window.recoverAccount(recSerial, decodeURIComponent(recKey));
     return;
   }
   const go = params.get('go');
@@ -821,7 +875,13 @@ function executePendingDeepLink() {
 function updateLiveHeaderUI() {
   if (!currentUser) return;
   if ($('hdrName')) $('hdrName').textContent = currentUser.name;
+  if ($('hdrSerial')) $('hdrSerial').textContent = currentUser.serial;
   if ($('hdrScore')) $('hdrScore').textContent = `Score: ${currentUser.score || 0}`;
+  if ($('hdrValue')) {
+    const valText = (currentUser.value || '').trim();
+    $('hdrValue').textContent = valText ? `✨ ${valText}` : '';
+    $('hdrValue').style.display = valText ? 'inline-block' : 'none';
+  }
   if ($('hdrCoin')) $('hdrCoin').textContent = `🪙 ${currentUser.magicCoins || 0}`;
   if ($('hdrTag')) {
     const t = getUserTag(currentUser);
@@ -829,6 +889,7 @@ function updateLiveHeaderUI() {
     $('hdrTag').className = `status-tag ${getTagClass(t)}`;
   }
   if ($('hdrVip')) $('hdrVip').style.display = isUserVIP(currentUser) ? 'inline-block' : 'none';
+  applySavedThemeAndBrightness();
 }
 
 async function syncUserAndRender() {
@@ -836,10 +897,11 @@ async function syncUserAndRender() {
   if(!userSyncListenerAttached) {
     userSyncListenerAttached = true;
     let firstLoad = true;
-    onValue(ref(db, 'users/' + currentUser.serial), snap => {
+    userSyncUnsub = onValue(ref(db, 'users/' + currentUser.serial), snap => {
       if(snap.exists()) {
         currentUser = snap.val();
         localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
+        applySavedThemeAndBrightness();
         if(currentUser.isBlocked) {
           renderBlockedScreen();
         } else {
@@ -849,11 +911,13 @@ async function syncUserAndRender() {
             executePendingDeepLink();
           } else {
             updateLiveHeaderUI();
+            refreshIndicatorBadges();
           }
         }
       } else {
         localStorage.removeItem(STORAGE_KEY);
         currentUser = null;
+        if (userSyncUnsub) { userSyncUnsub(); userSyncUnsub = null; }
         userSyncListenerAttached = false;
         renderAuth();
       }
@@ -882,13 +946,15 @@ function renderBlockedScreen() {
 
 function logoutWithNotice() {
   clearScreenListeners();
+  if (userSyncUnsub) { userSyncUnsub(); userSyncUnsub = null; }
+  userSyncListenerAttached = false;
   localStorage.removeItem(STORAGE_KEY);
   currentUser = null;
   window.location.reload();
 }
 window.logoutWithNotice = logoutWithNotice;
 
-// ==================== HOME SCREEN ====================
+// ==================== HOME SCREEN (REQ #10: VALUE BESIDE SCORE) ====================
 function renderHome(){
   const u = currentUser;
   if(!u) return renderAuth();
@@ -898,16 +964,18 @@ function renderHome(){
   runAutoExpiryCheck();
   update(ref(db, 'users/' + u.serial), { lastActive: Date.now() }).catch(()=>{});
 
-  const isMuted = localStorage.getItem("yc_mute_state") === "true";
+  const isMuted = getMuteState();
   const tag = getUserTag(u);
+  const valText = (u.value || '').trim();
 
   $('app').innerHTML = `
     <header>
       <div class="header-top">
         <div class="profile-info">
           <strong id="hdrName">${esc(u.name)}</strong>
-          <span>S: <span class="serial copyable">${esc(u.serial)}</span></span>
+          <span>S: <span class="serial copyable" id="hdrSerial">${esc(u.serial)}</span></span>
           <span class="score-tag" id="hdrScore">Score: ${u.score || 0}</span>
+          <span class="status-tag val" id="hdrValue" style="display:${valText?'inline-block':'none'};">${valText ? '✨ ' + esc(valText) : ''}</span>
           <span class="status-tag coin" id="hdrCoin">🪙 ${u.magicCoins || 0}</span>
           <span class="status-tag ${getTagClass(tag)}" id="hdrTag">${esc(tag)}</span>
           <span class="status-tag vip" id="hdrVip" style="display:${isUserVIP(u)?'inline-block':'none'}">VIP</span>
@@ -928,7 +996,7 @@ function renderHome(){
           </div>
           <div style="display:flex; align-items:center; gap:10px; background:var(--bg); padding:8px; border-radius:8px;">
             <span style="font-size:11px;">🔆 Brightness:</span>
-            <input type="range" id="brightRange" min="15" max="100" value="${localStorage.getItem('yc_brightness') || 100}" oninput="alterAppBrightnessLive(this.value)" style="flex:1; cursor:pointer;">
+            <input type="range" id="brightRange" min="15" max="100" value="${u.settings?.brightness ?? localStorage.getItem('yc_brightness') ?? 100}" oninput="alterAppBrightnessLive(this.value)" style="flex:1; cursor:pointer;">
             <button class="btn btn-warning btn-sm" id="blueCutToggleBtn" onclick="toggleBlueCutLive()">Blue-cut</button>
           </div>
         </div>
@@ -1015,20 +1083,30 @@ window.openSoundTesterModal = function() {
   `);
 };
 
+function saveUserSettingToDB(patch) {
+  if (!currentUser?.serial) return;
+  if (!currentUser.settings) currentUser.settings = {};
+  Object.assign(currentUser.settings, patch);
+  update(ref(db, `users/${currentUser.serial}/settings`), patch).catch(()=>{});
+}
+
 window.toggleMuteState = function() {
-  const state = localStorage.getItem("yc_mute_state") === "true";
-  localStorage.setItem("yc_mute_state", (!state).toString());
+  const nextMuted = !getMuteState();
+  localStorage.setItem("yc_mute_state", nextMuted.toString());
+  saveUserSettingToDB({ muted: nextMuted });
   const btn = $('muteBtn');
   if(btn) {
-    btn.className = !state ? 'btn btn-danger btn-sm' : 'btn btn-success btn-sm';
-    btn.textContent = !state ? '🔇 Muted' : '🔊 Sound On';
+    btn.className = nextMuted ? 'btn btn-danger btn-sm' : 'btn btn-success btn-sm';
+    btn.textContent = nextMuted ? '🔇 Muted' : '🔊 Sound On';
   }
 };
 
 window.toggleBlueCutLive = function() {
-  const active = localStorage.getItem("yc_bluecut") === "true";
-  localStorage.setItem("yc_bluecut", (!active).toString());
-  if($('bluelight')) $('bluelight').style.display = !active ? 'block' : 'none';
+  const active = currentUser?.settings?.bluecut ?? (localStorage.getItem("yc_bluecut") === "true");
+  const next = !active;
+  localStorage.setItem("yc_bluecut", next.toString());
+  saveUserSettingToDB({ bluecut: next });
+  if($('bluelight')) $('bluelight').style.display = next ? 'block' : 'none';
 };
 
 window.toggleDarkThemeLive = function() {
@@ -1036,12 +1114,17 @@ window.toggleDarkThemeLive = function() {
   const target = current === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", target);
   localStorage.setItem("yc_theme", target);
+  saveUserSettingToDB({ theme: target });
 };
 
 window.alterAppBrightnessLive = function(val) {
   localStorage.setItem("yc_brightness", val);
   const opacity = (100 - parseInt(val)) / 100;
   if($('brightnessLayer')) $('brightnessLayer').style.backgroundColor = `rgba(0, 0, 0, ${opacity * 0.85})`;
+  clearTimeout(brightnessSaveTimer);
+  brightnessSaveTimer = setTimeout(() => {
+    saveUserSettingToDB({ brightness: parseInt(val) });
+  }, 300);
 };
 
 function updateNetworkStatus(){
@@ -1061,7 +1144,7 @@ function loadScrollTagAndNotice(){
   }));
   trackUnsub(onValue(ref(db, 'notice_board'), snap=>{
     const data = snap.val(); const element = $('boardNoticeText');
-    if(element) element.textContent = (data && data.text) ? data.text : 'বর্তমানে কোনো নোটিশ নেই।';
+    if(element) element.innerHTML = (data && data.text) ? linkifyEsc(data.text) : 'বর্তমানে কোনো নোটিশ নেই।';
   }));
 }
 
@@ -1124,7 +1207,7 @@ window.showYourChoiceUp = async function() {
             <h3>${isMrp ? '💎' : '🪙'} ${esc(p.title)}</h3>
             <span class="status-tag ${isMrp ? '' : 'coin'}">${isMrp ? 'MRP: ' + esc(p.mrp) : '🪙 ' + (p.magicCoins || 0) + ' Coins'}</span>
           </div>
-          <p style="margin:8px 0;white-space:pre-wrap;line-height:1.5;font-size:13px;">${esc(p.description)}</p>
+          <p style="margin:8px 0;white-space:pre-wrap;line-height:1.5;font-size:13px;">${linkifyEsc(p.description)}</p>
           ${isMrp && p.magicCoins ? `<div style="font-size:12px;color:#e65100;font-weight:bold;margin-bottom:6px;">🎁 সাথে পাবেন: +${p.magicCoins} Magic Coins</div>` : ''}
           ${isMrp && p.qrData ? `<div style="margin:8px 0;text-align:center;"><img src="${p.qrData}" style="max-width:180px;max-height:180px;border-radius:8px;border:1px solid var(--border);"></div>` : ''}
           <div style="display:flex;gap:8px;margin-top:8px;">
@@ -1266,7 +1349,7 @@ window.confirmTransferMagicCoins = async function() {
   showYourChoiceUp();
 };
 
-// ==================== PROFILE SCREEN ====================
+// ==================== PROFILE SCREEN (REQ #11: EDIT SERIAL & PASSWORD) ====================
 window.showUserProfileScreen = function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -1286,13 +1369,23 @@ window.showUserProfileScreen = function() {
         <div class="card" style="border-left:5px solid var(--accent);">
           <div style="font-size:12px; font-weight:bold; color:var(--muted)">👤 আইডি সিরিয়াল: <span class="copyable" style="color:var(--accent); font-size:13px;">${esc(u.serial)}</span></div>
           <div style="font-size:12px; font-weight:bold; color:var(--accent2); margin-top:4px;">🔒 পাসওয়ার্ড: <span class="copyable" style="font-size:13px;">${esc(u.password || 'Not Set')}</span></div>
+          ${u.value ? `<div style="font-size:12px; margin-top:4px; color:#00695c; font-weight:bold;">✨ CO Value: ${esc(u.value)}</div>` : ''}
           <div style="font-size:12px; margin-top:4px;">🏷️ পদ: <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span> | 🪙 Magic Coins: <b>${u.magicCoins || 0}</b> | 🎫 VIP Tickets: <b>${u.vipTickets || 0}</b></div>
           <div style="font-size:11px; color:var(--muted); margin-top:4px;">📅 অ্যাকাউন্ট তৈরি (Entry Date): ${fmtDate(u.createdAt)}</div>
           
           <button class="btn btn-warning" style="margin-top:10px;" onclick="copyProfileRecoveryLink()">🔗 প্রোফাইল রিকভারি লিংক শেয়ার/কপি করুন</button>
           <p style="font-size:11px;color:var(--muted);margin-top:4px;">এই লিংকটি সংরক্ষণ করলে যেকোনো সময় ক্লিক করে এই অ্যাকাউন্টটি রিকভার করতে পারবেন।</p>
+        </div>
 
-          <h3 style="margin:14px 0 10px 0;">My Profile Details</h3>
+        <div class="card" style="border-left:5px solid var(--warning);">
+          <h3>🔐 সিরিয়াল নাম্বার ও পাসওয়ার্ড পরিবর্তন</h3>
+          <div class="form-builder-row"><label>নতুন সিরিয়াল:</label><input class="input" id="pSerialEdit" value="${esc(u.serial)}"></div>
+          <div class="form-builder-row"><label>নতুন পাসওয়ার্ড:</label><input class="input" id="pPassEdit" value="${esc(u.password || '')}" placeholder="নতুন পাসওয়ার্ড দিন"></div>
+          <button class="btn btn-warning" style="margin-top:10px;" onclick="updateSerialAndPassword()">সিরিয়াল ও পাসওয়ার্ড সেভ করুন</button>
+        </div>
+
+        <div class="card" style="border-left:5px solid var(--success);">
+          <h3 style="margin:0 0 10px 0;">My Profile Details</h3>
           <div class="form-builder-row"><label>নাম:</label><input class="input" id="pName" value="${esc(u.name || '')}" disabled></div>
           <div class="form-builder-row"><label>ক্লাস:</label><input class="input" id="pClass" value="${esc(u.class || '')}" placeholder="পূরণ করো"></div>
           <div class="form-builder-row"><label>স্কুল:</label><input class="input" id="pSchool" value="${esc(u.school || '')}" placeholder="পূরণ করো"></div>
@@ -1317,9 +1410,114 @@ window.showUserProfileScreen = function() {
   `;
 };
 
+window.updateSerialAndPassword = async function() {
+  const oldSerial = currentUser.serial;
+  const newSerial = ($('pSerialEdit')?.value || '').trim();
+  const newPassword = ($('pPassEdit')?.value || '').trim();
+
+  if (!newSerial || !newPassword) {
+    return toast('সিরিয়াল নাম্বার এবং পাসওয়ার্ড কোনোটিই ফাঁকা রাখা যাবে না!');
+  }
+  if (/[.#$\[\]\/]/.test(newSerial)) {
+    return toast('সিরিয়াল নাম্বারে ., #, $, [, ], / চিহ্ন ব্যবহার করা যাবে না!');
+  }
+
+  if (newSerial === oldSerial) {
+    await update(ref(db, 'users/' + oldSerial), { password: newPassword });
+    currentUser.password = newPassword;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
+    playCustomSound('point_gain');
+    toast('পাসওয়ার্ড সফলভাবে আপডেট হয়েছে!');
+    showUserProfileScreen();
+    return;
+  }
+
+  toast('নতুন সিরিয়াল নাম্বার যাচাই করা হচ্ছে...');
+  const allUsersSnap = await get(ref(db, 'users'));
+  let conflict = false;
+  if (allUsersSnap.exists()) {
+    const newLower = newSerial.toLowerCase();
+    for (const existingKey of Object.keys(allUsersSnap.val())) {
+      if (existingKey === newSerial || existingKey.toLowerCase() === newLower) {
+        conflict = true;
+        break;
+      }
+    }
+  }
+  if (conflict) {
+    playCustomSound('alert');
+    toast('অন্য সিরিয়াল নাম্বার দিন');
+    return;
+  }
+
+  // Safely migrate all user data from oldSerial -> newSerial
+  try {
+    const oldSnap = await get(ref(db, 'users/' + oldSerial));
+    if (!oldSnap.exists()) return toast('অ্যাকাউন্ট পাওয়া যায়নি!');
+    const updatedUserObj = { ...oldSnap.val(), serial: newSerial, password: newPassword };
+
+    // Unsubscribe current listener before modifying users/oldSerial
+    if (userSyncUnsub) { userSyncUnsub(); userSyncUnsub = null; }
+    userSyncListenerAttached = false;
+
+    await set(ref(db, 'users/' + newSerial), updatedUserObj);
+
+    // Migrate friends
+    const fSnap = await get(ref(db, 'friends/' + oldSerial));
+    if (fSnap.exists()) {
+      const fMap = fSnap.val();
+      await set(ref(db, 'friends/' + newSerial), fMap);
+      for (const fid of Object.keys(fMap)) {
+        await set(ref(db, `friends/${fid}/${newSerial}`), true);
+        await remove(ref(db, `friends/${fid}/${oldSerial}`));
+      }
+      await remove(ref(db, 'friends/' + oldSerial));
+    }
+
+    // Migrate per-user nodes
+    const perUserNodes = ['requests', 'quest_answers', 'special_answers', 'custom_nicknames', 'co_messages'];
+    for (const node of perUserNodes) {
+      const nSnap = await get(ref(db, `${node}/${oldSerial}`));
+      if (nSnap.exists()) {
+        await set(ref(db, `${node}/${newSerial}`), nSnap.val());
+        await remove(ref(db, `${node}/${oldSerial}`));
+      }
+    }
+
+    // Migrate groups membership / admins / creator
+    const gSnap = await get(ref(db, 'groups'));
+    if (gSnap.exists()) {
+      for (const [gid, g] of Object.entries(gSnap.val())) {
+        if (g.members && g.members[oldSerial]) {
+          await set(ref(db, `groups/${gid}/members/${newSerial}`), true);
+          await remove(ref(db, `groups/${gid}/members/${oldSerial}`));
+        }
+        if (g.admins && g.admins[oldSerial]) {
+          await set(ref(db, `groups/${gid}/admins/${newSerial}`), true);
+          await remove(ref(db, `groups/${gid}/admins/${oldSerial}`));
+        }
+        if (g.creator === oldSerial) {
+          await update(ref(db, `groups/${gid}`), { creator: newSerial });
+        }
+      }
+    }
+
+    await remove(ref(db, 'users/' + oldSerial));
+
+    currentUser = updatedUserObj;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
+    playCustomSound('purchase');
+    toast('সিরিয়াল নাম্বার ও পাসওয়ার্ড সফলভাবে পরিবর্তিত হয়েছে!');
+    syncUserAndRender();
+  } catch (e) {
+    toast('পরিবর্তন করতে সমস্যা হয়েছে!');
+    syncUserAndRender();
+  }
+};
+
 window.copyProfileRecoveryLink = function() {
   if (!currentUser) return;
-  shareDeepLink({ recover: currentUser.serial, name: currentUser.name, key: currentUser.password || '' }, "অ্যাকাউন্ট রিকভারি লিংক");
+  shareDeepLink({ recover: currentUser.serial, key: currentUser.password || '' }, "অ্যাকাউন্ট রিকভারি লিংক");
 };
 
 window.saveUserProfile = async function() {
@@ -1359,7 +1557,7 @@ window.saveUserProfile = async function() {
   await update(ref(db, 'users/' + currentUser.serial), updates);
 };
 
-// ==================== QUEST CHAIN SYSTEM ====================
+// ==================== QUEST CHAIN SYSTEM (REQ #3, #6, #7) ====================
 window.showQuest = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -1369,7 +1567,7 @@ window.showQuest = function(){
     <div class="screen active">
       <header>
         <div class="header-top">
-          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);font-size:16px;cursor:pointer;">← Back</button>
+          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
           <span>Quest Box</span>
           <button class="link-inline-btn" onclick="shareDeepLink({go:'quest'},'Quest লিংক')">🔗 Link</button>
         </div>
@@ -1422,6 +1620,23 @@ function loadQuests(){
   }));
 }
 
+function renderQuestQuestionMedia(q) {
+  if (q.type === 'picture') {
+    const imgSrc = q.imageData || (isValidImageSrc(q.question) ? q.question : '');
+    let out = '';
+    if (imgSrc) {
+      out += `<img src="${esc(imgSrc)}" style="width:100%;max-height:320px;object-fit:contain;border-radius:8px;margin:10px 0;">`;
+    } else {
+      out += `<p style="color:var(--accent2);margin:8px 0;">ছবি পাওয়া যায়নি।</p>`;
+    }
+    if (q.question && q.question !== imgSrc && !q.question.startsWith('data:image/')) {
+      out += `<h3 style="margin:6px 0;">${linkifyEsc(q.question)}</h3>`;
+    }
+    return out;
+  }
+  return `<h3 style="margin:10px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h3>`;
+}
+
 window.startQuest = async function(id){
   const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
   if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
@@ -1433,9 +1648,7 @@ window.startQuest = async function(id){
   if(ansSnap.exists()){
     playCustomSound('alert');
     const prev = ansSnap.val();
-    const qDisplay = q.type === 'picture' && isValidURL(q.question)
-      ? `<img src="${esc(q.question)}" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;margin:8px 0;">`
-      : `<p style="font-weight:bold;margin:8px 0;">প্রশ্ন: ${esc(q.question)}</p>`;
+    const qDisplay = renderQuestQuestionMedia(q);
     $('app').innerHTML = `
       <div class="screen active">
         <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Info (${esc(getQuestTypeLabel(q.type))})</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(id)}},'প্রশ্নের লিংক')">🔗 Link</button></div></header>
@@ -1444,7 +1657,7 @@ window.startQuest = async function(id){
             <h3 style="color:var(--accent2);margin-bottom:8px;">আপনি আগেই এর উত্তর দিয়ে দিয়েছেন।</h3>
             ${qDisplay}
             <div style="background:var(--bg);padding:10px;border-radius:8px;margin:8px 0;font-size:13px;">
-              <div>✅ <b>আসল উত্তর:</b> ${esc(q.answer)}</div>
+              <div>✅ <b>আসল উত্তর:</b> ${linkifyEsc(q.answer)}</div>
               <div style="margin-top:4px;">📝 <b>আপনার উত্তর:</b> ${esc(prev.answer)} (প্রাপ্ত স্কোর: ${prev.score})</div>
             </div>
             <div style="display:flex;gap:8px;margin-top:12px;">
@@ -1460,12 +1673,12 @@ window.startQuest = async function(id){
 
   window.currentQuestData = q;
   window.currentQuestId = id;
-  let contentHTML = q.type === 'picture' ? (isValidURL(q.question) ? `<img src="${esc(q.question)}" style="width:100%;max-height:300px;object-fit:contain;border-radius:8px;margin:10px 0">` : 'Invalid Image') : `<h3 style="margin:10px 0">${esc(q.question)}</h3>`;
+  let contentHTML = renderQuestQuestionMedia(q);
   let answerHTML = '';
   if(q.type === 'mcq'){
     (q.options || []).forEach((opt, i)=>{
       const trimmed = opt.trim();
-      if (trimmed) answerHTML += `<button class="btn btn-secondary" style="margin-top:5px;" id="qOptBtn_${i}">${esc(trimmed)}</button>`;
+      if (trimmed) answerHTML += `<button class="btn btn-secondary" style="margin-top:5px;" id="qOptBtn_${i}">${linkifyEsc(trimmed)}</button>`;
     });
   } else if(q.type === 'break_hint'){
     window.currentHintIndex = 0;
@@ -1507,13 +1720,12 @@ window.handleQuestExit = async function() {
     let newTotalScore = Math.max(0, (uCheckSnap.val().score || 0) - minusPoints);
     await update(ref(db, 'users/' + currentUser.serial), { score: newTotalScore });
     playFeedbackSound(false);
-    toast(`উত্তর না দেওয়ার জন্য -${minusPoints} পয়েন্ট কাটা গেল।`);
-    showQuest();
+    renderQuestResultScreen(false, -minusPoints, q, "Exited Without Answering");
   }
 };
 
 function renderQuestResultScreen(isCorrect, scoreDelta, q, userAns) {
-  const qShow = q.type === 'picture' ? 'Picture Quest' : esc(q.question);
+  const qShow = renderQuestQuestionMedia(q);
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Result</span><span></span></div></header>
@@ -1525,7 +1737,7 @@ function renderQuestResultScreen(isCorrect, scoreDelta, q, userAns) {
           <div style="text-align:left;background:var(--bg);padding:12px;border-radius:8px;margin:12px 0;font-size:13px;line-height:1.6;">
             <div><b>প্রশ্ন:</b> ${qShow}</div>
             <div><b>আপনার উত্তর:</b> ${esc(userAns)}</div>
-            <div style="color:var(--success);font-weight:bold;"><b>আসল উত্তর (Correct Answer):</b> ${esc(q.answer)}</div>
+            <div style="color:var(--success);font-weight:bold;"><b>আসল উত্তর (Correct Answer):</b> ${linkifyEsc(q.answer)}</div>
           </div>
           <div style="display:flex;gap:8px;margin-top:14px;">
             <button class="btn btn-secondary" style="margin:0;" onclick="showQuest()">A. Back</button>
@@ -1579,7 +1791,7 @@ function renderBreakHintQuest(id, q) {
       <div class="main-content">
         <div class="card" style="border-top:4px solid var(--warning);">
           <h3 style="color:var(--warning)">Break the Hint Quest 🧠</h3>
-          <p style="margin:10px 0; font-size:14px; font-weight:bold; background:#fff3e0; padding:10px; border-radius:6px; color:#1a1a1a;">হিন্ট ${window.currentHintIndex + 1}: ${esc(activeHint)}</p>
+          <p style="margin:10px 0; font-size:14px; font-weight:bold; background:#fff3e0; padding:10px; border-radius:6px; color:#1a1a1a;">হিন্ট ${window.currentHintIndex + 1}: ${linkifyEsc(activeHint)}</p>
           <p style="font-size:12px; color:var(--success); font-weight:bold; margin-bottom:10px;">💡 সঠিক উত্তর দিলে পাবে: +${pointAward} স্কোর</p>
           <input class="input" id="bhAns" placeholder="তোমার গেস করা উত্তরটি লেখো...">
           <button class="btn" onclick="submitBreakHintAnswer(${jsArg(id)}, $('bhAns').value)">এই হিন্টেই উত্তর দাও</button>
@@ -1612,7 +1824,14 @@ window.submitBreakHintAnswer = async function(id, ans) {
     renderQuestResultScreen(true, finalAwardScore, q, ans);
   } else {
     playFeedbackSound(false);
-    toast('❌ ভুল বা অমিল উত্তর! আবার চেষ্টা করো।');
+    const hasMoreHints = window.currentHintIndex < 9 && window.currentHintIndex < window.hintArray.length - 1;
+    if (!hasMoreHints) {
+      await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: -5, time: Date.now() });
+      await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uCheckSnap.val().score || 0) - 5) });
+      renderQuestResultScreen(false, -5, q, ans);
+    } else {
+      toast('❌ ভুল বা অমিল উত্তর! পরের হিন্ট নিয়ে চেষ্টা করো।');
+    }
   }
 };
 
@@ -1642,7 +1861,7 @@ window.submitQuestAnswer = async function(id, ans){
   renderQuestResultScreen(isCorrect, score, q, ans);
 };
 
-// ==================== SPECIAL ZONE (✒️) ====================
+// ==================== SPECIAL ZONE (✒️) (REQ #3, #6) ====================
 window.showSpecialZone = function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -1708,8 +1927,11 @@ window.loadSpecialCategory = function(cat) {
         html += `
           <div class="card">
             <div style="font-size:11px;color:var(--muted)">${esc((q.type||'').toUpperCase())} | +${q.points} / -${q.negative||0}</div>
-            <h4 style="margin:6px 0;">${esc(q.question)}</h4>
-            ${answered ? `<div style="color:var(--success);font-size:12px;">✅ উত্তর দিয়েছো: ${esc(answered.answer)} (স্কোর: ${answered.score})</div>` :
+            <h4 style="margin:6px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h4>
+            ${answered ? `<div style="color:${answered.score > 0 ? 'var(--success)' : 'var(--accent2)'};font-size:12px;">
+              ✅ উত্তর দিয়েছো: ${esc(answered.answer)} (স্কোর: ${answered.score})<br>
+              <span style="color:var(--success);font-weight:bold;">সঠিক উত্তর: ${linkifyEsc(q.answer)}</span>
+            </div>` :
               `<button class="btn btn-sm" onclick="answerSpecialQuestion(${jsArg(cat)},${jsArg(id)})">উত্তর দাও</button>`
             }
             ${currentUser.isCO ? `<button class="delete-inline-btn" onclick="deleteItemLive(${jsArg('special_questions/' + cat + '/' + id)},'প্রশ্ন')">Delete</button>` : ''}
@@ -1727,10 +1949,10 @@ window.answerSpecialQuestion = async function(cat, id) {
   const snap = await get(ref(db, `special_questions/${cat}/${id}`));
   if (!snap.exists()) return;
   const q = snap.val();
-  let body = `<h3>${esc(q.question)}</h3><p style="font-size:12px;color:var(--muted);margin-bottom:10px;">+${q.points} / -${q.negative||0}</p>`;
+  let body = `<h3 style="white-space:pre-wrap;">${linkifyEsc(q.question)}</h3><p style="font-size:12px;color:var(--muted);margin-bottom:10px;">+${q.points} / -${q.negative||0}</p>`;
   if (q.type === 'mcq') {
     (q.options || []).forEach((opt, i) => {
-      body += `<button class="btn btn-secondary" style="margin-top:6px;" id="spOpt_${i}">${esc(opt.trim())}</button>`;
+      body += `<button class="btn btn-secondary" style="margin-top:6px;" id="spOpt_${i}">${linkifyEsc(opt.trim())}</button>`;
     });
   } else {
     body += `<input class="input" id="spAnsInput" placeholder="উত্তর লেখো..."><button class="btn" onclick="submitSpecialAnswer(${jsArg(cat)},${jsArg(id)},$('spAnsInput').value)">Submit</button>`;
@@ -1757,8 +1979,17 @@ window.submitSpecialAnswer = async function(cat, id, ans) {
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uSnap.val().score || 0) + scoreChange) });
   playFeedbackSound(isCorrect);
-  closeModal();
-  toast(isCorrect ? `সঠিক! +${scoreChange}` : `ভুল! ${scoreChange}`);
+  if (isCorrect) {
+    closeModal();
+    toast(`✅ সঠিক উত্তর! +${scoreChange}`);
+  } else {
+    showModal(`
+      <h3 style="color:var(--accent2);">❌ ভুল উত্তর! (${scoreChange} স্কোর)</h3>
+      <p style="margin:8px 0;font-size:13px;">আপনার উত্তর: <b>${esc(ans)}</b></p>
+      <div style="background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px;font-weight:bold;margin:8px 0;">✅ সঠিক উত্তর: ${linkifyEsc(q.answer)}</div>
+      <button class="btn" onclick="closeModal()">ঠিক আছে</button>
+    `);
+  }
   loadSpecialCategory(cat);
 };
 
@@ -1781,7 +2012,7 @@ window.openElderFightRoom = function() {
     let ansUI = '';
     if (q.type === 'mcq') {
       (q.options || []).forEach((opt, i) => {
-        ansUI += `<button class="btn btn-secondary" style="margin-top:6px;" id="frOpt_${i}">${esc(opt.trim())}</button>`;
+        ansUI += `<button class="btn btn-secondary" style="margin-top:6px;" id="frOpt_${i}">${linkifyEsc(opt.trim())}</button>`;
       });
     } else {
       ansUI = `<input class="input" id="frAnsInput" placeholder="সবার আগে উত্তর টাইপ করো..."><button class="btn btn-danger" onclick="submitFightRoomAnswer(${jsArg(fid)},$('frAnsInput').value)">Submit Fast!</button>`;
@@ -1790,7 +2021,7 @@ window.openElderFightRoom = function() {
       <div class="card" style="border-left:5px solid var(--accent2);">
         <h3 style="color:var(--accent2)">⚔️ Elder Fight Room (First Answer Wins!)</h3>
         <p style="font-size:12px;color:var(--muted);margin:4px 0;">+${q.points} / -${q.negative||0} | যে সবার আগে উত্তর দেবে সে-ই পয়েন্ট পাবে এবং প্রশ্নটি মুছে যাবে।</p>
-        <h4 style="margin:10px 0;">${esc(q.question)}</h4>
+        <h4 style="margin:10px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h4>
         ${ansUI}
       </div>
     `;
@@ -1823,7 +2054,14 @@ window.submitFightRoomAnswer = async function(fid, ans) {
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uSnap.val().score || 0) + delta) });
   playCustomSound(isCorrect ? 'victory' : 'point_cut');
-  alert(isCorrect ? `🏆 তুমি সবার আগে সঠিক উত্তর দিয়েছো! +${delta} স্কোর!` : `❌ তুমি সবার আগে উত্তর দিয়েছো কিন্তু উত্তরটি ভুল! ${delta} স্কোর।`);
+  showModal(`
+    <h3 style="color:${isCorrect ? 'var(--success)' : 'var(--accent2)'};">
+      ${isCorrect ? `🏆 তুমি সবার আগে সঠিক উত্তর দিয়েছো! (+${delta})` : `❌ ভুল উত্তর! (${delta} স্কোর)`}
+    </h3>
+    <p style="margin:8px 0;font-size:13px;">আপনার উত্তর: <b>${esc(ans)}</b></p>
+    <div style="background:#e8f5e9;color:#1b5e20;padding:10px;border-radius:8px;font-weight:bold;margin:8px 0;">✅ সঠিক উত্তর: ${linkifyEsc(q.answer)}</div>
+    <button class="btn" onclick="closeModal()">ঠিক আছে</button>
+  `);
 };
 
 // ==================== POLL SECTION ====================
@@ -1862,19 +2100,19 @@ window.showPollScreen = function(focusPollId = null) {
         const isMine = myVote === opt;
         optsHtml += `
           <button class="btn ${isMine ? 'btn-success' : 'btn-secondary'}" style="margin-top:6px; display:flex; justify-content:space-between; align-items:center;" onclick="castPollVote(${jsArg(pid)}, ${idx})">
-            <span>${isMine ? '✔ ' : ''}${esc(opt)}</span>
+            <span>${isMine ? '✔ ' : ''}${linkifyEsc(opt)}</span>
             <span>${c} (${pct}%)</span>
           </button>
         `;
       });
 
       const comments = p.comments ? Object.values(p.comments) : [];
-      let commentsHtml = comments.map(cm => `<div style="font-size:12px;padding:4px 0;border-bottom:1px solid var(--border);"><b>${esc(cm.name)}:</b> ${esc(cm.text)}</div>`).join('');
+      let commentsHtml = comments.map(cm => `<div style="font-size:12px;padding:4px 0;border-bottom:1px solid var(--border);"><b>${esc(cm.name)}:</b> ${linkifyEsc(cm.text)}</div>`).join('');
 
       html += `
         <div class="card" style="border-left:4px solid var(--accent);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <h3>${esc(p.question)}</h3>
+            <h3>${linkifyEsc(p.question)}</h3>
             <button class="link-inline-btn" onclick="shareDeepLink({go:'poll',id:${jsArg(pid)}},'পোল লিংক')">🔗</button>
           </div>
           <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">মোট ভোট: ${totalVotes}</p>
@@ -1925,7 +2163,9 @@ window.postPollComment = async function(pid) {
   inp.value = '';
 };
 
-// ==================== PRACTICE GROUND (2 HOURS COOLDOWN, LOOP & EXIT) ====================
+// ==================== PRACTICE GROUND (REQ #3, #4: 3 HOURS, #5: TRY AGAIN BEFORE COOLDOWN, #6: URL) ====================
+const PRACTICE_COOLDOWN_MS = 3 * 60 * 60 * 1000;
+
 function shufflePracticeQuestions(arr, avoidFirstQuestionText = null) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -1960,8 +2200,7 @@ window.showPracticeGround = async function() {
   const cfgSnap = await get(ref(db, 'practice_config'));
   const cfg = cfgSnap.exists() ? cfgSnap.val() : { entryFee: 0, posPoints: 2, negPoints: 0 };
   const lastPractice = currentUser.lastPracticeAt || 0;
-  const twoHours = 2 * 60 * 60 * 1000;
-  let remaining = (lastPractice + twoHours) - Date.now();
+  let remaining = (lastPractice + PRACTICE_COOLDOWN_MS) - Date.now();
   const feePaidAt = currentUser.practicePassPaidAt || 0;
   const hasPass = (Date.now() - feePaidAt) < (20 * 24 * 60 * 60 * 1000);
 
@@ -1973,8 +2212,8 @@ window.showPracticeGround = async function() {
           <h3>নিয়মাবলী</h3>
           <p style="font-size:12px;margin-top:6px;line-height:1.6;">
             • প্রতি সঠিক উত্তরে: <b>+${cfg.posPoints ?? 2}</b> স্কোর | ভুল উত্তরে: <b>-${cfg.negPoints ?? 0}</b> স্কোর<br>
-            • প্রতিটি প্রশ্ন লুপের (Loop) মতো চলতে থাকবে; আপনি যেকোনো সময় বেরিয়ে যেতে পারবেন।<br>
-            • প্রতি <b>০২ ঘন্টা ০০ মিনিট ০০ সেকেন্ড (২ ঘন্টা)</b> পরপর প্র্যাকটিস করা যাবে।<br>
+            • পুরো সেট শেষ হওয়ার পর কুলডাউনে যাওয়ার আগে জিজ্ঞাসা করা হবে <b>আরেকবার ট্রাই করবে কি না</b>; যতক্ষণ ট্রাই করবে করতে পারবে। শেষ হলে স্কোর দিয়ে দেওয়া হবে।<br>
+            • একবার প্র্যাকটিস শেষ করলে <b>০৩ ঘন্টা ০০ মিনিট ০০ সেকেন্ড (৩ ঘন্টা)</b> কুলডাউন থাকবে।<br>
             • এন্ট্রি ফি: <b>${cfg.entryFee || 0}</b> স্কোর (একবার দিলে ২০ দিন ফ্রি)। ${hasPass ? '<span style="color:var(--success)">[২০ দিনের পাস সক্রিয়]</span>' : ''}
           </p>
           ${remaining > 0 && !currentUser.isCO ? `<p style="color:var(--accent2);font-weight:bold;margin-top:8px;">⏳ পরবর্তী প্র্যাকটিসের জন্য বাকি: <span id="pracCooldownClock">${formatHMSBn(remaining)}</span></p>` : ''}
@@ -1986,7 +2225,7 @@ window.showPracticeGround = async function() {
 
   if (remaining > 0 && !currentUser.isCO) {
     trackInterval(setInterval(() => {
-      const rem = (lastPractice + twoHours) - Date.now();
+      const rem = (lastPractice + PRACTICE_COOLDOWN_MS) - Date.now();
       const el = $('pracCooldownClock');
       if (!el) return;
       if (rem <= 0) {
@@ -2006,7 +2245,7 @@ window.showPracticeGround = async function() {
       html += `
         <div class="card">
           <h4>${esc(s.title)}</h4>
-          <p style="font-size:12px;color:var(--muted);margin:4px 0;">মোট প্রশ্ন: ${(s.questions||[]).length} (লুপ মোড)</p>
+          <p style="font-size:12px;color:var(--muted);margin:4px 0;">মোট প্রশ্ন: ${(s.questions||[]).length}</p>
           <button class="btn btn-success" onclick="startPracticeSession(${jsArg(sid)})">শুরু করুন</button>
           ${currentUser.isCO ? `<button class="delete-inline-btn" onclick="deleteItemLive(${jsArg('practice_sets/' + sid)},'প্র্যাকটিস সেট')">Delete</button>` : ''}
         </div>
@@ -2019,9 +2258,8 @@ window.showPracticeGround = async function() {
 window.startPracticeSession = async function(sid) {
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   const u = uSnap.val();
-  const twoHours = 2 * 60 * 60 * 1000;
-  if (!u.isCO && u.lastPracticeAt && (Date.now() - u.lastPracticeAt) < twoHours) {
-    const rem = (u.lastPracticeAt + twoHours) - Date.now();
+  if (!u.isCO && u.lastPracticeAt && (Date.now() - u.lastPracticeAt) < PRACTICE_COOLDOWN_MS) {
+    const rem = (u.lastPracticeAt + PRACTICE_COOLDOWN_MS) - Date.now();
     return toast(`অপেক্ষা করুন! বাকি সময়: ${formatHMSBn(rem)}`);
   }
 
@@ -2050,11 +2288,15 @@ window.startPracticeSession = async function(sid) {
     correct: 0,
     wrong: 0,
     skipped: 0,
+    roundCorrect: 0,
+    roundWrong: 0,
+    roundSkipped: 0,
     timerDisabled: false,
     timerInterval: null,
     startedAt: Date.now(),
     posPoints: parseInt(cfg.posPoints ?? 2),
-    negPoints: parseInt(cfg.negPoints ?? 0)
+    negPoints: parseInt(cfg.negPoints ?? 0),
+    pendingFeedback: null
   };
   renderPracticeStep();
 };
@@ -2065,17 +2307,39 @@ function renderPracticeStep() {
   if (st.timerInterval) { clearInterval(st.timerInterval); st.timerInterval = null; }
 
   const q = st.questions[st.idx];
-  let optsHtml = '';
-  (q.options || []).forEach((opt, i) => {
-    optsHtml += `<button class="btn btn-secondary" style="margin-top:6px;text-align:left;" id="prOpt_${i}">${esc(opt.trim())}</button>`;
-  });
+  const fb = st.pendingFeedback;
+
+  let bodyHtml = '';
+  if (fb) {
+    bodyHtml = `
+      <div style="padding:12px;border-radius:8px;margin-top:8px;background:${fb.type === 'wrong' ? '#ffebee' : '#fff3e0'};color:#1a1a1a;border-left:4px solid ${fb.type === 'wrong' ? 'var(--accent2)' : 'var(--warning)'};">
+        <div style="font-weight:bold;color:${fb.type === 'wrong' ? '#b71c1c' : '#e65100'};margin-bottom:6px;">
+          ${fb.type === 'wrong' ? `❌ ভুল উত্তর! (আপনার উত্তর: ${esc(fb.userAns)})` : '⏭️ প্রশ্নটি স্কিপ / টাইম-আউট হয়েছে!'}
+        </div>
+        <div style="color:#1b5e20;font-weight:bold;">✅ সঠিক উত্তর: ${linkifyEsc(q.answer)}</div>
+      </div>
+      <button class="btn btn-success" style="margin-top:12px;" onclick="advancePracticeAfterFeedback()">পরবর্তী প্রশ্ন →</button>
+    `;
+  } else {
+    let optsHtml = '';
+    (q.options || []).forEach((opt, i) => {
+      optsHtml += `<button class="btn btn-secondary" style="margin-top:6px;text-align:left;" id="prOpt_${i}">${linkifyEsc(opt.trim())}</button>`;
+    });
+    bodyHtml = `
+      ${optsHtml}
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="btn btn-warning" style="margin:0;flex:1;" onclick="submitPracticeAnswer(null, true)">⏭️ স্কিপ (Skip)</button>
+        <button class="btn btn-danger" style="margin:0;flex:1;" onclick="confirmExitPractice()">🚪 প্র্যাকটিস শেষ করুন</button>
+      </div>
+    `;
+  }
 
   $('app').innerHTML = `
     <div class="screen active">
       <header>
         <div class="header-top">
           <button onclick="confirmExitPractice()" class="btn btn-danger btn-sm">← বেরিয়ে যান</button>
-          <span style="font-size:12px;font-weight:bold;">Loop #${st.loopCount} | ${st.idx + 1}/${st.questions.length}</span>
+          <span style="font-size:12px;font-weight:bold;">Round #${st.loopCount} | ${st.idx + 1}/${st.questions.length}</span>
           <button class="btn btn-warning btn-sm" onclick="togglePracticeTimerOff()">${st.timerDisabled ? '⏱️ টাইমার বন্ধ' : '✂️ টাইম কাট'}</button>
           <span id="pracClock" style="font-weight:bold;color:var(--accent2);font-size:12px;">${st.timerDisabled ? '∞' : formatHMSColon(20)}</span>
         </div>
@@ -2086,32 +2350,30 @@ function renderPracticeStep() {
       </header>
       <div class="main-content">
         <div class="card">
-          <h3 style="margin-bottom:10px;">${esc(q.question)}</h3>
-          ${optsHtml}
-          <div style="display:flex;gap:8px;margin-top:12px;">
-            <button class="btn btn-warning" style="margin:0;flex:1;" onclick="submitPracticeAnswer(null, true)">⏭️ স্কিপ (Skip)</button>
-            <button class="btn btn-danger" style="margin:0;flex:1;" onclick="confirmExitPractice()">🚪 প্র্যাকটিস শেষ করুন</button>
-          </div>
+          <h3 style="margin-bottom:10px;white-space:pre-wrap;">${linkifyEsc(q.question)}</h3>
+          ${bodyHtml}
         </div>
       </div>
     </div>
   `;
-  (q.options || []).forEach((opt, i) => {
-    const b = $(`prOpt_${i}`);
-    if (b) b.onclick = () => submitPracticeAnswer(opt.trim(), false);
-  });
 
-  if (!st.timerDisabled) {
-    let t = 20;
-    st.timerInterval = setInterval(() => {
-      t--;
-      if ($('pracClock')) $('pracClock').textContent = formatHMSColon(t);
-      if (t <= 0) {
-        clearInterval(st.timerInterval);
-        st.timerInterval = null;
-        submitPracticeAnswer(null, true);
-      }
-    }, 1000);
+  if (!fb) {
+    (q.options || []).forEach((opt, i) => {
+      const b = $(`prOpt_${i}`);
+      if (b) b.onclick = () => submitPracticeAnswer(opt.trim(), false);
+    });
+    if (!st.timerDisabled) {
+      let t = 20;
+      st.timerInterval = setInterval(() => {
+        t--;
+        if ($('pracClock')) $('pracClock').textContent = formatHMSColon(t);
+        if (t <= 0) {
+          clearInterval(st.timerInterval);
+          st.timerInterval = null;
+          submitPracticeAnswer(null, true);
+        }
+      }, 1000);
+    }
   }
 }
 
@@ -2128,26 +2390,91 @@ window.togglePracticeTimerOff = function() {
 
 window.submitPracticeAnswer = function(ans, isSkip) {
   const st = window.pracState;
-  if (!st) return;
+  if (!st || st.pendingFeedback) return;
   if (st.timerInterval) { clearInterval(st.timerInterval); st.timerInterval = null; }
 
+  const q = st.questions[st.idx];
   if (isSkip || !ans) {
     st.skipped++;
-  } else {
-    const q = st.questions[st.idx];
-    const ok = ans.toLowerCase().trim() === (q.answer || '').toLowerCase().trim();
-    if (ok) { st.correct++; playFeedbackSound(true); }
-    else { st.wrong++; playFeedbackSound(false); }
+    st.roundSkipped++;
+    st.pendingFeedback = { type: 'skip' };
+    renderPracticeStep();
+    return;
   }
 
+  const ok = ans.toLowerCase().trim() === (q.answer || '').toLowerCase().trim();
+  if (ok) {
+    st.correct++;
+    st.roundCorrect++;
+    playFeedbackSound(true);
+    toast(`✅ সঠিক উত্তর! (+${st.posPoints})`);
+    advancePracticeStep();
+  } else {
+    st.wrong++;
+    st.roundWrong++;
+    playFeedbackSound(false);
+    st.pendingFeedback = { type: 'wrong', userAns: ans };
+    renderPracticeStep();
+  }
+};
+
+window.advancePracticeAfterFeedback = function() {
+  if (!window.pracState) return;
+  window.pracState.pendingFeedback = null;
+  advancePracticeStep();
+};
+
+function advancePracticeStep() {
+  const st = window.pracState;
+  if (!st) return;
   st.idx++;
   if (st.idx >= st.questions.length) {
-    const lastQuestionText = st.questions[st.questions.length - 1]?.question || null;
-    st.questions = shufflePracticeQuestions(st.questions, lastQuestionText);
-    st.idx = 0;
-    st.loopCount++;
-    toast(`🔄 নতুন লুপ শুরু হলো! (Loop #${st.loopCount})`);
+    showPracticeRoundCompletePrompt();
+  } else {
+    renderPracticeStep();
   }
+}
+
+function showPracticeRoundCompletePrompt() {
+  const st = window.pracState;
+  if (!st) return;
+  if (st.timerInterval) { clearInterval(st.timerInterval); st.timerInterval = null; }
+  const roundNet = (st.roundCorrect * st.posPoints) - (st.roundWrong * st.negPoints);
+  const totalNet = (st.correct * st.posPoints) - (st.wrong * st.negPoints);
+  playCustomSound('victory');
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><span>Round #${st.loopCount} সমাপ্ত!</span><span></span></div></header>
+      <div class="main-content">
+        <div class="card" style="text-align:center;border-top:5px solid var(--warning);">
+          <h2>🔁 পুরো সেটটি খেলা সম্পন্ন হয়েছে!</h2>
+          <div style="background:var(--bg);padding:12px;border-radius:8px;margin:12px 0;font-size:13px;line-height:1.7;">
+            <div>এই রাউন্ড (#${st.loopCount}): ✅ ${st.roundCorrect} | ❌ ${st.roundWrong} | ⏭️ ${st.roundSkipped} (পয়েন্ট: ${roundNet >= 0 ? '+' : ''}${roundNet})</div>
+            <div style="font-weight:bold;color:var(--success);margin-top:4px;">সর্বমোট অর্জিত স্কোর (এখন পর্যন্ত): ${totalNet >= 0 ? '+' : ''}${totalNet}</div>
+          </div>
+          <h3 style="margin:10px 0;color:var(--accent);">তুমি কি আরেকবার ট্রাই করবে?</h3>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">যতক্ষণ ট্রাই করবে করতে পারবে। শেষ করার পর তোমার সম্পূর্ণ স্কোর দিয়ে ৩ ঘন্টার কুলডাউন শুরু হবে।</p>
+          <button class="btn btn-success btn-lg" onclick="retryPracticeAnotherRound()">🔄 হ্যাঁ, আরেকবার ট্রাই করবো</button>
+          <button class="btn btn-danger" style="margin-top:10px;" onclick="finishPracticeSession()">🏁 না, শেষ করুন ও স্কোর নিন</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+window.retryPracticeAnotherRound = function() {
+  const st = window.pracState;
+  if (!st) return showPracticeGround();
+  const lastQuestionText = st.questions[st.questions.length - 1]?.question || null;
+  st.questions = shufflePracticeQuestions(st.questions, lastQuestionText);
+  st.idx = 0;
+  st.loopCount++;
+  st.roundCorrect = 0;
+  st.roundWrong = 0;
+  st.roundSkipped = 0;
+  st.pendingFeedback = null;
+  toast(`🔄 রাউন্ড #${st.loopCount} শুরু হলো!`);
   renderPracticeStep();
 };
 
@@ -2170,7 +2497,7 @@ window.confirmExitPractice = function() {
     showModal(`
       <h3>🚪 প্র্যাকটিস শেষ করে বেরিয়ে যাবেন?</h3>
       <p style="font-size:13px;margin:10px 0;">✅ সঠিক: <b>${st.correct}</b> | ❌ ভুল: <b>${st.wrong}</b> | ⏭️ স্কিপ: <b>${st.skipped}</b></p>
-      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">বেরিয়ে এলে আপনার অর্জিত স্কোর সেভ হবে এবং পরবর্তী প্র্যাকটিসের জন্য ২ ঘন্টা অপেক্ষা করতে হবে।</p>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">বেরিয়ে এলে আপনার অর্জিত স্কোর সেভ হবে এবং পরবর্তী প্র্যাকটিসের জন্য ৩ ঘন্টা অপেক্ষা করতে হবে।</p>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-success" style="margin:0;" onclick="closeModal(); finishPracticeSession()">হ্যাঁ, শেষ করুন</button>
         <button class="btn btn-secondary" style="margin:0;" onclick="closeModal(); resumePracticeStep()">না, চালিয়ে যান</button>
@@ -2206,13 +2533,13 @@ window.finishPracticeSession = async function() {
         <div class="card" style="text-align:center;border-top:5px solid var(--success);">
           <h2>🎉 প্র্যাকটিস সমাপ্ত!</h2>
           <div style="font-size:28px;font-weight:bold;color:var(--accent);margin:12px 0;">${pct}% সঠিক</div>
-          <p>🔁 মোট লুপ: <b>${st.loopCount}</b></p>
+          <p>🔁 মোট রাউন্ড: <b>${st.loopCount}</b></p>
           <p>⏱️ ব্যয়িত সময়: <b>${formatHMSBn(elapsedMs)}</b></p>
           <p style="margin-top:6px;">✅ সঠিক উত্তর: <b>${st.correct}</b>টি</p>
           <p>❌ ভুল উত্তর: <b>${st.wrong}</b>টি</p>
           <p>⏭️ স্কিপ করা হয়েছে: <b>${st.skipped}</b>টি</p>
           <p style="margin-top:10px;color:var(--success);font-weight:bold;">অর্জিত স্কোর পরিবর্তন: ${netDelta >= 0 ? '+' : ''}${netDelta}</p>
-          <p style="font-size:11px;color:var(--muted);margin-top:6px;">পরবর্তী প্র্যাকটিস: ০২ ঘন্টা ০০ মিনিট ০০ সেকেন্ড পর।</p>
+          <p style="font-size:11px;color:var(--muted);margin-top:6px;">পরবর্তী প্র্যাকটিস: ০৩ ঘন্টা ০০ মিনিট ০০ সেকেন্ড পর।</p>
           <button class="btn" style="margin-top:14px;" onclick="renderHome()">হোম স্ক্রিনে ফিরুন</button>
         </div>
       </div>
@@ -2220,7 +2547,7 @@ window.finishPracticeSession = async function() {
   `;
 };
 
-// ==================== BATTLE ARENA ====================
+// ==================== BATTLE ARENA (REQ #3 & #6) ====================
 window.showBattle = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -2332,10 +2659,11 @@ function runMCQQuestionStepper() {
   if(prevAns && prevAns.submitted) {
     inputsHTML = `<div style="padding:10px;border-radius:6px;background:${prevAns.isCorrect?'#e8f5e9':'#ffebee'};color:${prevAns.isCorrect?'#2e7d32':'#c62828'};font-weight:bold;">
       সাবমিট করা উত্তর: ${esc(prevAns.userAns)} (${prevAns.isCorrect ? '✔ সঠিক' : '❌ ভুল'}, ${prevAns.pointsEarned >= 0 ? '+' : ''}${prevAns.pointsEarned})
+      ${!prevAns.isCorrect ? `<div style="margin-top:6px;color:#1b5e20;">✅ সঠিক উত্তর: ${linkifyEsc(q.answer)}</div>` : ''}
     </div>`;
   } else if(q.type === 'mcq') {
     (q.options || []).forEach((opt, oIdx) => {
-      inputsHTML += `<button class="btn btn-secondary" style="margin-top:6px;text-align:left;" id="mbOpt_${oIdx}">${oIdx+1}. ${esc(opt.trim())}</button>`;
+      inputsHTML += `<button class="btn btn-secondary" style="margin-top:6px;text-align:left;" id="mbOpt_${oIdx}">${oIdx+1}. ${linkifyEsc(opt.trim())}</button>`;
     });
   } else {
     inputsHTML += `
@@ -2356,7 +2684,7 @@ function runMCQQuestionStepper() {
       <div class="main-content">
         <div class="card" style="border-left:5px solid var(--accent2);">
           <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">+${q.points} / -${q.negative}</div>
-          <h3 style="margin-bottom:12px;">${esc(q.question)}</h3>
+          <h3 style="margin-bottom:12px;white-space:pre-wrap;">${linkifyEsc(q.question)}</h3>
           ${inputsHTML}
           <div class="flex-actions" style="margin-top:14px;">
             <button class="btn btn-secondary" onclick="navMegaBattle(-1)" ${idx === 0 ? 'disabled' : ''}>⬅️ Back</button>
@@ -2421,6 +2749,10 @@ window.submitMCQFightStepAnswer = function(userAns, isTimeout = false) {
   }
 
   window.battleAnswers[idx] = { userAns: userAns || "Skipped/Timeout", isCorrect, pointsEarned, submitted: true };
+
+  if (!isCorrect) {
+    toast(`❌ ভুল! সঠিক উত্তর: ${q.answer}`);
+  }
   window.activeBattleCurrentIndex++;
   runMCQQuestionStepper();
 };
@@ -2440,11 +2772,38 @@ async function finalizeAndUploadMCQFightResults() {
   });
   await update(ref(db, 'users/' + currentUser.serial), { score: finalScore });
   playCustomSound(totalDelta >= 0 ? 'victory' : 'point_cut');
-  alert(`🏁 Mega Battle সমাপ্ত!\n\nপ্রাপ্ত স্কোর পরিবর্তন: ${totalDelta >= 0 ? '+' : ''}${totalDelta}`);
-  launchMCQFightStreamWindow();
+
+  let reviewHtml = '';
+  let right = 0, wrong = 0;
+  (window.activeBattleQuestions || []).forEach((q, idx) => {
+    const a = window.battleAnswers[idx] || { userAns: 'উত্তর দেওয়া হয়নি', isCorrect: false, pointsEarned: 0 };
+    if (a.isCorrect) right++; else wrong++;
+    reviewHtml += `
+      <div class="card" style="border-left:4px solid ${a.isCorrect ? 'var(--success)' : 'var(--accent2)'};">
+        <div style="font-weight:600;margin-bottom:4px;">${idx+1}. ${linkifyEsc(q.question)}</div>
+        <div style="font-size:12px;">আপনার উত্তর: <b>${esc(a.userAns)}</b> (${a.isCorrect ? '✅ সঠিক' : '❌ ভুল'})</div>
+        ${!a.isCorrect ? `<div style="font-size:12px;color:var(--success);font-weight:bold;margin-top:4px;">✅ সঠিক উত্তর: ${linkifyEsc(q.answer)}</div>` : ''}
+      </div>
+    `;
+  });
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><button onclick="launchMCQFightStreamWindow()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Mega Battle Result</span><span></span></div></header>
+      <div class="main-content">
+        <div class="card" style="text-align:center;border-top:5px solid ${totalDelta>=0?'var(--success)':'var(--accent2)'};">
+          <h2>🏁 Mega Battle সমাপ্ত!</h2>
+          <p style="margin:6px 0;">✅ সঠিক: <b>${right}</b> | ❌ ভুল/স্কিপ: <b>${wrong}</b></p>
+          <p style="font-weight:bold;font-size:18px;color:${totalDelta>=0?'var(--success)':'var(--accent2)'};">স্কোর পরিবর্তন: ${totalDelta >= 0 ? '+' : ''}${totalDelta}</p>
+        </div>
+        ${reviewHtml}
+        <button class="btn" onclick="launchMCQFightStreamWindow()">ফিরে যান</button>
+      </div>
+    </div>
+  `;
 }
 
-// ==================== T/F BATTLE ====================
+// ==================== T/F BATTLE (REQ #3 & #6) ====================
 window.showTFBattleList = function(focusId = null) {
   clearScreenListeners();
   $('app').innerHTML = `
@@ -2514,7 +2873,7 @@ window.openTFBattleSession = async function(id) {
     qHtml += `
       <div class="card">
         <div style="font-size:11px;color:var(--muted);">ক্রম: ${esc(q.sl || (idx+1))} | +${q.pos} / -${q.neg}</div>
-        <p style="margin:6px 0;font-weight:600;">${esc(q.question)}</p>
+        <p style="margin:6px 0;font-weight:600;white-space:pre-wrap;">${linkifyEsc(q.question)}</p>
         <div class="tf-box-row">
           <div class="tf-btn" id="tfT_${idx}" onclick="selectTF(${idx}, 'T')">[ T ] সত্য</div>
           <div class="tf-btn" id="tfF_${idx}" onclick="selectTF(${idx}, 'F')">[ F ] মিথ্যা</div>
@@ -2544,26 +2903,55 @@ window.submitTFBattle = async function() {
   const qs = window.tfData.questions || [];
   let delta = 0;
   let right = 0, wrong = 0;
+  let reviewHtml = '';
+
   qs.forEach((q, idx) => {
     const sel = window.tfSelection[idx];
-    if (!sel) return;
-    if (sel.toUpperCase() === (q.answer || '').toUpperCase().trim()) {
-      delta += parseInt(q.pos) || 0;
-      right++;
+    const correctAns = (q.answer || '').toUpperCase().trim();
+    let isOk = false;
+    if (sel) {
+      if (sel.toUpperCase() === correctAns) {
+        delta += parseInt(q.pos) || 0;
+        right++;
+        isOk = true;
+      } else {
+        delta -= parseInt(q.neg) || 0;
+        wrong++;
+      }
     } else {
-      delta -= parseInt(q.neg) || 0;
       wrong++;
     }
+    reviewHtml += `
+      <div class="card" style="border-left:4px solid ${isOk ? 'var(--success)' : 'var(--accent2)'};">
+        <div style="font-weight:600;">${esc(q.sl || (idx+1))}. ${linkifyEsc(q.question)}</div>
+        <div style="font-size:12px;margin-top:4px;">আপনার উত্তর: <b>${sel ? esc(sel) : 'উত্তর দেওয়া হয়নি'}</b> (${isOk ? '✅ সঠিক' : '❌ ভুল'})</div>
+        ${!isOk ? `<div style="font-size:12px;color:var(--success);font-weight:bold;margin-top:4px;">✅ সঠিক উত্তর: ${esc(correctAns)} (${correctAns === 'T' ? 'সত্য' : 'মিথ্যা'})</div>` : ''}
+      </div>
+    `;
   });
+
   await set(ref(db, `tf_submissions/${window.tfId}/${currentUser.serial}`), { scoreAwarded: delta, right, wrong, timestamp: Date.now() });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uSnap.val().score || 0) + delta) });
   playCustomSound(delta >= 0 ? 'victory' : 'point_cut');
-  alert(`⚖️ T/F Battle সমাপ্ত!\nসঠিক: ${right}, ভুল: ${wrong}\nমোট স্কোর পরিবর্তন: ${delta >= 0 ? '+' : ''}${delta}`);
-  showTFBattleList();
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><button onclick="showTFBattleList()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>T/F Battle Result</span><span></span></div></header>
+      <div class="main-content">
+        <div class="card" style="text-align:center;border-top:5px solid ${delta>=0?'var(--success)':'var(--accent2)'};">
+          <h2>⚖️ T/F Battle সমাপ্ত!</h2>
+          <p style="margin:6px 0;">✅ সঠিক: <b>${right}</b> | ❌ ভুল/অসম্পূর্ণ: <b>${wrong}</b></p>
+          <p style="font-weight:bold;font-size:18px;color:${delta>=0?'var(--success)':'var(--accent2)'};">মোট স্কোর পরিবর্তন: ${delta >= 0 ? '+' : ''}${delta}</p>
+        </div>
+        ${reviewHtml}
+        <button class="btn" onclick="showTFBattleList()">ফিরে যান</button>
+      </div>
+    </div>
+  `;
 };
 
-// ==================== PAPER TEST ====================
+// ==================== PAPER TEST (REQ #3 & #6) ====================
 window.showPaperTestList = function(focusId = null) {
   clearScreenListeners();
   $('app').innerHTML = `
@@ -2640,13 +3028,13 @@ window.startPaperTest = async function(id) {
     let optsHtml = '';
     (q.options || []).forEach((opt) => {
       optsHtml += `<label style="display:block;padding:8px;margin-top:5px;border:1px solid var(--border);border-radius:6px;cursor:pointer;">
-        <input type="radio" name="ptQ_${idx}" value="${esc(opt.trim())}" onchange="window.paperAnswers[${idx}]=this.value"> ${esc(opt.trim())}
+        <input type="radio" name="ptQ_${idx}" value="${esc(opt.trim())}" onchange="window.paperAnswers[${idx}]=this.value"> ${linkifyEsc(opt.trim())}
       </label>`;
     });
     qHtml += `
       <div class="card">
         <div style="font-size:11px;color:var(--muted);">প্রশ্ন ${idx+1} | +${q.pos} / -${q.neg}</div>
-        <h4 style="margin:6px 0;">${esc(q.question)}</h4>
+        <h4 style="margin:6px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h4>
         ${optsHtml}
       </div>
     `;
@@ -2681,23 +3069,52 @@ window.submitPaperTest = async function(auto = false) {
   if (window.paperTimer) { clearInterval(window.paperTimer); window.paperTimer = null; }
   const qs = window.paperData.questions || [];
   let delta = 0, right = 0, wrong = 0;
+  let reviewHtml = '';
+
   qs.forEach((q, idx) => {
     const ans = window.paperAnswers[idx];
-    if (!ans) return;
-    if (ans.toLowerCase().trim() === (q.answer || '').toLowerCase().trim()) {
-      delta += parseInt(q.pos) || 0;
-      right++;
+    let isOk = false;
+    if (ans) {
+      if (ans.toLowerCase().trim() === (q.answer || '').toLowerCase().trim()) {
+        delta += parseInt(q.pos) || 0;
+        right++;
+        isOk = true;
+      } else {
+        delta -= parseInt(q.neg) || 0;
+        wrong++;
+      }
     } else {
-      delta -= parseInt(q.neg) || 0;
       wrong++;
     }
+    reviewHtml += `
+      <div class="card" style="border-left:4px solid ${isOk ? 'var(--success)' : 'var(--accent2)'};">
+        <div style="font-weight:600;">${idx+1}. ${linkifyEsc(q.question)}</div>
+        <div style="font-size:12px;margin-top:4px;">আপনার উত্তর: <b>${ans ? esc(ans) : 'উত্তর দেওয়া হয়নি'}</b> (${isOk ? '✅ সঠিক' : '❌ ভুল'})</div>
+        ${!isOk ? `<div style="font-size:12px;color:var(--success);font-weight:bold;margin-top:4px;">✅ সঠিক উত্তর: ${linkifyEsc(q.answer)}</div>` : ''}
+      </div>
+    `;
   });
+
   await set(ref(db, `paper_submissions/${window.paperId}/${currentUser.serial}`), { scoreAwarded: delta, right, wrong, timestamp: Date.now() });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uSnap.val().score || 0) + delta) });
   playCustomSound(delta >= 0 ? 'victory' : 'point_cut');
-  alert(`${auto ? '⏰ সময় শেষ! অটো-সাবমিট হয়েছে।\n' : ''}📝 Paper Test সমাপ্ত!\nসঠিক: ${right}, ভুল: ${wrong}\nস্কোর পরিবর্তন: ${delta >= 0 ? '+' : ''}${delta}`);
-  showPaperTestList();
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><button onclick="showPaperTestList()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Paper Test Result</span><span></span></div></header>
+      <div class="main-content">
+        <div class="card" style="text-align:center;border-top:5px solid ${delta>=0?'var(--success)':'var(--accent2)'};">
+          ${auto ? '<p style="color:var(--warning);font-weight:bold;">⏰ সময় শেষ! অটো-সাবমিট হয়েছে।</p>' : ''}
+          <h2>📝 Paper Test সমাপ্ত!</h2>
+          <p style="margin:6px 0;">✅ সঠিক: <b>${right}</b> | ❌ ভুল/অসম্পূর্ণ: <b>${wrong}</b></p>
+          <p style="font-weight:bold;font-size:18px;color:${delta>=0?'var(--success)':'var(--accent2)'};">স্কোর পরিবর্তন: ${delta >= 0 ? '+' : ''}${delta}</p>
+        </div>
+        ${reviewHtml}
+        <button class="btn" onclick="showPaperTestList()">ফিরে যান</button>
+      </div>
+    </div>
+  `;
 };
 
 // ==================== LITERATURE (📖) ====================
@@ -2737,7 +3154,7 @@ window.showLiterature = function(){
           </div>
           <small style="color:var(--muted);">লেখক: ${esc(l.authorName || 'CO')}</small>
           <hr style="border-color:var(--border);margin:8px 0;">
-          <p class="literature-text" id="litText_${esc(id)}" style="white-space:pre-wrap; line-height:1.5;">${esc(l.desc)}</p>
+          <p class="literature-text" id="litText_${esc(id)}" style="white-space:pre-wrap; line-height:1.5;">${linkifyEsc(l.desc)}</p>
           ${canDelete ? `<button class="btn btn-sm btn-danger" style="margin-top:8px;" onclick="deleteItemLive(${jsArg('literature/' + id)}, 'লিটারেচার')">Delete</button>` : ''}
         </div>`;
       });
@@ -2801,7 +3218,7 @@ window.showLinksScreen = function() {
         html += `
           <div class="card" style="border-left:4px solid var(--accent)">
             <strong>🔗 ${esc(l.title)}</strong>
-            <p style="font-size:12px; color:var(--muted); margin:4px 0;">${esc(l.description || '')}</p>
+            <p style="font-size:12px; color:var(--muted); margin:4px 0;">${linkifyEsc(l.description || '')}</p>
             <a href="${esc(l.url)}" target="_blank" style="color:var(--accent); font-size:13px; font-weight:bold; display:inline-block; margin-top:4px;">লিঙ্কটি ওপেন করো →</a>
             ${currentUser?.isCO ? `<button class="delete-inline-btn" onclick="deleteItemLive(${jsArg('shared_links/' + id)}, 'লিঙ্ক')">Delete</button>` : ''}
           </div>
@@ -2818,7 +3235,7 @@ window.deleteItemLive = function(dbNodePath, itemLabel) {
   }
 };
 
-// ==================== CONTACT CENTER ====================
+// ==================== CONTACT CENTER (REQ #8: ENTER ADDS NEW LINE) ====================
 window.showContact = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -3005,11 +3422,11 @@ function renderChatMessageBubble(container, msgObj, displaySender, isMe, canDele
   wrap.style.textAlign = isMe ? 'right' : 'left';
   const bubble = document.createElement('div');
   bubble.className = 'chat-bubble' + (isMe ? ' me' : '');
-  bubble.innerHTML = `<b style="font-size:11px;">${esc(displaySender)}:</b><br><span>${esc(msgObj.text)}</span>`;
+  bubble.innerHTML = `<b style="font-size:11px;">${esc(displaySender)}:</b><br><span style="white-space:pre-wrap;">${linkifyEsc(msgObj.text)}</span>`;
   addLongPress(bubble, () => {
     showModal(`
       <h3>মেসেজ অপশন</h3>
-      <p style="font-size:13px;background:var(--bg);padding:8px;border-radius:6px;margin:10px 0;">${esc(msgObj.text)}</p>
+      <p style="font-size:13px;background:var(--bg);padding:8px;border-radius:6px;margin:10px 0;white-space:pre-wrap;">${esc(msgObj.text)}</p>
       <button class="btn" id="lpCopyBtn">📋 Copy</button>
       ${canDelete ? `<button class="btn btn-danger" id="lpDelBtn">🗑️ Delete for everyone</button>` : ''}
       <button class="btn btn-secondary" onclick="closeModal()">বাতিল</button>
@@ -3037,9 +3454,9 @@ window.openChat = function(fid, friendName){
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showContact()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>${esc(friendName)}</span><span></span></div></header>
-      <div class="main-content" id="chatBox" style="height:calc(100vh - 140px);overflow-y:auto;"></div>
-      <div style="position:fixed;bottom:0;left:0;right:0;max-width:600px;margin:0 auto;padding:10px;background:var(--card);display:flex;gap:8px;border-top:1px solid var(--border)">
-        <input class="input" id="chatInput" placeholder="বার্তা লেখো..." style="margin:0" onkeydown="if(event.key==='Enter')sendMsg(${jsArg(chatId)})">
+      <div class="main-content" id="chatBox" style="height:calc(100vh - 150px);overflow-y:auto;"></div>
+      <div class="chat-composer">
+        <textarea class="input chat-textarea" id="chatInput" rows="1" placeholder="বার্তা লেখো... (Enter = নতুন লাইন)" oninput="autoResizeChatTextarea(this)"></textarea>
         <button class="btn" onclick="sendMsg(${jsArg(chatId)})" style="width:auto;margin:0;">Send</button>
       </div>
     </div>
@@ -3059,10 +3476,12 @@ window.openChat = function(fid, friendName){
 };
 
 window.sendMsg = async function(chatId){
-  const txt = $('chatInput').value.trim(); if(!txt) return;
+  const el = $('chatInput');
+  const txt = el.value.trim(); if(!txt) return;
   await push(ref(db, 'chats/' + chatId), { from: currentUser.serial, text: txt, time: Date.now() });
   await set(ref(db, 'indicators/chats'), { timestamp: Date.now() });
-  $('chatInput').value = '';
+  el.value = '';
+  autoResizeChatTextarea(el);
 };
 
 // ==================== GROUPS ====================
@@ -3166,11 +3585,11 @@ window.openGroupChat = async function(groupId){
         </div>
         ${gData.description ? `<div style="font-size:11px;color:var(--muted);">${esc(gData.description)}</div>` : ''}
       </header>
-      <div class="main-content" style="padding-bottom:70px;">
-        <div id="chatBox" style="height:calc(100vh - 170px);overflow-y:auto;"></div>
+      <div class="main-content" style="padding-bottom:75px;">
+        <div id="chatBox" style="height:calc(100vh - 175px);overflow-y:auto;"></div>
       </div>
-      <div style="position:fixed;bottom:0;left:0;right:0;max-width:600px;margin:0 auto;padding:10px;background:var(--card);display:flex;gap:8px;border-top:1px solid var(--border);z-index:100;">
-        <input class="input" id="groupChatInput" placeholder="গ্রুপে বার্তা পাঠান..." style="margin:0" onkeydown="if(event.key==='Enter')sendGroupMsg(${jsArg(groupId)})">
+      <div class="chat-composer">
+        <textarea class="input chat-textarea" id="groupChatInput" rows="1" placeholder="গ্রুপে বার্তা পাঠান... (Enter = নতুন লাইন)" oninput="autoResizeChatTextarea(this)"></textarea>
         <button class="btn btn-success" onclick="sendGroupMsg(${jsArg(groupId)})" style="width:auto;margin:0;">Send</button>
       </div>
     </div>
@@ -3243,7 +3662,6 @@ window.confirmGroupDump = async function(groupId) {
   closeModal();
   toast('নির্বাচিত সদস্যদের গ্রুপ থেকে বের (Dump) করা হয়েছে!');
 };
-
 window.groupMembersModal = async function(groupId) {
   const gSnap = await get(ref(db, 'groups/' + groupId));
   const gData = gSnap.val();
@@ -3304,21 +3722,23 @@ window.saveGroupEdit = async function(groupId) {
 };
 
 window.sendGroupMsg = async function(groupId){
-  const txt = $('groupChatInput').value.trim(); if(!txt) return;
+  const el = $('groupChatInput');
+  const txt = el.value.trim(); if(!txt) return;
   await push(ref(db, 'group_chats/' + groupId), { from: currentUser.serial, senderName: currentUser.name, text: txt, time: Date.now() });
   await set(ref(db, 'indicators/group_chats'), { timestamp: Date.now() });
-  $('groupChatInput').value = '';
+  el.value = '';
+  autoResizeChatTextarea(el);
 };
 
-// ==================== CO CHAT ====================
+// ==================== CO CHAT (REQ #8: ENTER ADDS NEW LINE) ====================
 window.openCOChat = function(){
   clearScreenListeners();
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showContact()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>CO Chat (Direct to All COs)</span><span></span></div></header>
-      <div class="main-content" id="chatBox" style="height:calc(100vh - 140px);overflow-y:auto;"></div>
-      <div style="position:fixed;bottom:0;left:0;right:0;max-width:600px;margin:0 auto;padding:10px;background:var(--card);display:flex;gap:8px;border-top:1px solid var(--border)">
-        <input class="input" id="coChatInput" placeholder="সিও-কে মেসেজ লেখো..." style="margin:0" onkeydown="if(event.key==='Enter')sendMsgToCO()">
+      <div class="main-content" id="chatBox" style="height:calc(100vh - 150px);overflow-y:auto;"></div>
+      <div class="chat-composer">
+        <textarea class="input chat-textarea" id="coChatInput" rows="1" placeholder="সিও-কে মেসেজ লেখো... (Enter = নতুন লাইন)" oninput="autoResizeChatTextarea(this)"></textarea>
         <button class="btn" onclick="sendMsgToCO()" style="width:auto;margin:0">Send</button>
       </div>
     </div>
@@ -3338,13 +3758,15 @@ window.openCOChat = function(){
 };
 
 window.sendMsgToCO = async function(){
-  const txt = $('coChatInput').value.trim(); if(!txt) return;
+  const el = $('coChatInput');
+  const txt = el.value.trim(); if(!txt) return;
   await push(ref(db, 'co_messages/' + currentUser.serial), { sender: currentUser.serial, text: txt, time: Date.now(), userName: currentUser.name });
   await set(ref(db, 'indicators/co_messages'), { timestamp: Date.now() });
-  $('coChatInput').value = '';
+  el.value = '';
+  autoResizeChatTextarea(el);
 };
 
-// ==================== V-I-P CHAT & TICKET SYSTEM ====================
+// ==================== V-I-P CHAT & TICKET SYSTEM (REQ #8) ====================
 window.openVIPChat = function() {
   if (!isUserVIP(currentUser)) return toast('শুধুমাত্র VIP মেম্বারদের জন্য!');
   clearScreenListeners();
@@ -3360,12 +3782,12 @@ window.openVIPChat = function() {
           </div>
         </div>
       </header>
-      <div class="main-content" style="padding-bottom:75px;">
+      <div class="main-content" style="padding-bottom:80px;">
         <div id="vipPollsBox"></div>
-        <div id="chatBox" style="height:calc(100vh - 230px);overflow-y:auto;"></div>
+        <div id="chatBox" style="height:calc(100vh - 235px);overflow-y:auto;"></div>
       </div>
-      <div style="position:fixed;bottom:0;left:0;right:0;max-width:600px;margin:0 auto;padding:10px;background:var(--card);display:flex;gap:8px;border-top:1px solid var(--border);z-index:100;">
-        <input class="input" id="vipChatInput" placeholder="VIP চ্যাটে লিখুন..." style="margin:0" onkeydown="if(event.key==='Enter')sendVIPMsg()">
+      <div class="chat-composer">
+        <textarea class="input chat-textarea" id="vipChatInput" rows="1" placeholder="VIP চ্যাটে লিখুন... (Enter = নতুন লাইন)" oninput="autoResizeChatTextarea(this)"></textarea>
         <button class="btn btn-vip" onclick="sendVIPMsg()" style="width:auto;margin:0;">Send</button>
       </div>
     </div>
@@ -3382,7 +3804,7 @@ window.openVIPChat = function() {
       (p.options || []).forEach(o => counts[o] = 0);
       Object.values(votes).forEach(v => { if (counts[v] !== undefined) counts[v]++; });
       let opts = (p.options || []).map((o, i) => `<button class="btn btn-sm ${votes[currentUser.serial]===o?'btn-success':'btn-secondary'}" style="margin:3px 4px 0 0;" onclick="voteVIPPoll(${jsArg(pid)},${i})">${esc(o)} (${counts[o]||0})</button>`).join('');
-      html += `<div class="poll-box-card"><b style="color:var(--vip)">📊 ${esc(p.question)}</b> <small>— ${esc(p.creatorName)}</small><div style="margin-top:6px;">${opts}</div></div>`;
+      html += `<div class="poll-box-card"><b style="color:var(--vip)">📊 ${linkifyEsc(p.question)}</b> <small>— ${esc(p.creatorName)}</small><div style="margin-top:6px;">${opts}</div></div>`;
     });
     box.innerHTML = html;
   }));
@@ -3404,9 +3826,11 @@ window.openVIPChat = function() {
 };
 
 window.sendVIPMsg = async function() {
-  const txt = $('vipChatInput').value.trim(); if(!txt) return;
+  const el = $('vipChatInput');
+  const txt = el.value.trim(); if(!txt) return;
   await push(ref(db, 'vip_chat/messages'), { from: currentUser.serial, senderName: currentUser.name, text: txt, time: Date.now() });
-  $('vipChatInput').value = '';
+  el.value = '';
+  autoResizeChatTextarea(el);
 };
 
 window.openVIPCreatePollModal = function() {
@@ -3473,13 +3897,13 @@ window.transferVIPTicket = async function() {
   if ((me.vipTickets || 0) < 1) return toast('আপনার পর্যাপ্ত VIP Ticket নেই!');
   const tgt = targetSnap.val();
   await update(ref(db, 'users/' + currentUser.serial), { vipTickets: me.vipTickets - 1 });
-  await update(ref(db, 'users/' + target), { vipTickets: (tgt.vipTickets || 0) + 1, isVIP: true });
+  await update(ref(db, 'users/' + target), { vipTickets: (tgt.vipTickets || 0) + 1 });
   playCustomSound('purchase');
   closeModal();
   toast(`${tgt.name}-কে ১টি VIP Ticket সফলভাবে ট্রান্সফার করা হয়েছে!`);
 };
 
-// ==================== CO PANEL ====================
+// ==================== CO PANEL (REQ #2: VIP CONTROL, #7: BASE64 PBQ, #10: VALUE) ====================
 window.showCOPanel = function(){
   if(!currentUser?.isCO) return toast('শুধুমাত্র সিওরাই এই প্যানেলে ঢুকতে পারবে!');
   clearScreenListeners();
@@ -3509,6 +3933,7 @@ window.showCOPanel = function(){
         </div>
 
         <div class="nav-grid">
+          <div class="nav-btn" onclick="coManageVIP()"><div class="icon">👑</div><div class="label">VIP Control</div></div>
           <div class="nav-btn" onclick="coAddYourChoiceUp()"><div class="icon">🛒</div><div class="label">Add Your Choice Up</div></div>
           <div class="nav-btn" onclick="coAddQuest()"><div class="icon">📚</div><div class="label">Add Quest</div></div>
           <div class="nav-btn" onclick="coAddLiveBattle()"><div class="icon">⚔️</div><div class="label">Mega Battle</div></div>
@@ -3545,6 +3970,76 @@ window.showCOPanel = function(){
     </div>
   `;
   loadCOSearchCache();
+};
+
+// ==================== CO: VIP CONTROL (REQ #2) ====================
+window.coManageVIP = function() {
+  clearScreenListeners();
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>👑 VIP Control Panel</span><span></span></div></header>
+      <div class="main-content">
+        <div class="card" style="border-left:5px solid var(--vip);">
+          <h3>সরাসরি VIP যুক্ত করুন / বাদ দিন</h3>
+          <input class="input" id="vipFilterInput" placeholder="নাম বা সিরিয়াল নাম্বার দিয়ে খুঁজুন..." oninput="renderCOVIPList()">
+        </div>
+        <div id="coVipCurrentBox"></div>
+        <div id="coVipAllUsersBox">Loading...</div>
+      </div>
+    </div>
+  `;
+  trackUnsub(onValue(ref(db, 'users'), snap => {
+    window._coVipUsersCache = snap.exists() ? Object.values(snap.val()) : [];
+    renderCOVIPList();
+  }));
+};
+
+window.renderCOVIPList = function() {
+  const list = window._coVipUsersCache || [];
+  const q = ($('vipFilterInput')?.value || '').trim().toLowerCase();
+  const vips = list.filter(u => u.isVIP || u.isCO);
+  const filtered = list.filter(u => !q || (u.name||'').toLowerCase().includes(q) || (u.serial||'').toLowerCase().includes(q));
+
+  let vipHtml = `<div class="card" style="border-color:var(--vip);"><h4>👑 বর্তমান VIP সদস্যবৃন্দ (${vips.length})</h4>`;
+  if (!vips.length) {
+    vipHtml += '<p style="font-size:12px;color:var(--muted);margin-top:6px;">কোনো VIP সদস্য নেই।</p>';
+  } else {
+    vips.forEach(u => {
+      vipHtml += `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">
+          <div><b>${esc(u.name)}</b> <small>(${esc(u.serial)})</small> ${u.isCO ? '<span class="status-tag co">CO</span>' : '<span class="status-tag vip">VIP</span>'}</div>
+          ${!u.isCO ? `<button class="btn btn-danger btn-sm" onclick="toggleUserVIP(${jsArg(u.serial)},false)">Remove VIP</button>` : '<small style="color:var(--muted);">Auto VIP</small>'}
+        </div>
+      `;
+    });
+  }
+  vipHtml += '</div>';
+  if ($('coVipCurrentBox')) $('coVipCurrentBox').innerHTML = vipHtml;
+
+  let allHtml = `<div class="card"><h4>📋 সব সদস্য (VIP নির্ধারণ করুন)</h4>`;
+  filtered.forEach(u => {
+    if (u.isCO) return;
+    allHtml += `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">
+        <div>
+          <b>${esc(u.name)}</b> <small>(${esc(u.serial)})</small>
+          ${u.isVIP ? '<span class="status-tag vip">VIP</span>' : ''}
+        </div>
+        ${u.isVIP ?
+          `<button class="btn btn-danger btn-sm" onclick="toggleUserVIP(${jsArg(u.serial)},false)">Remove VIP</button>` :
+          `<button class="btn btn-vip btn-sm" onclick="toggleUserVIP(${jsArg(u.serial)},true)">Make VIP</button>`
+        }
+      </div>
+    `;
+  });
+  allHtml += '</div>';
+  if ($('coVipAllUsersBox')) $('coVipAllUsersBox').innerHTML = allHtml;
+};
+
+window.toggleUserVIP = async function(serial, makeVip) {
+  await update(ref(db, 'users/' + serial), { isVIP: Boolean(makeVip) });
+  playCustomSound(makeVip ? 'purchase' : 'alert');
+  toast(makeVip ? '👑 ইউজারকে VIP করা হয়েছে!' : 'VIP স্ট্যাটাস সরানো হয়েছে!');
 };
 
 // ==================== CO: ADD YOUR CHOICE UP & REQUESTS ====================
@@ -3647,7 +4142,7 @@ window.handleQRUpload = function(input) {
     const img = new Image();
     img.onload = function() {
       const maxDim = 420;
-let w = img.width, h = img.height;
+      let w = img.width, h = img.height;
       if (w > maxDim || h > maxDim) {
         if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
         else { w = Math.round((w * maxDim) / h); h = maxDim; }
@@ -3765,7 +4260,7 @@ window.runCOMemberSearch = function() {
   }
   resEl.innerHTML = matches.map(u => `
     <div class="card" style="margin:6px 0;padding:10px;cursor:pointer;background:#fff;color:#1a1a1a;" onclick="openCOMemberDetailPage(${jsArg(u.serial)})">
-      <b>${esc(u.name)}</b> <small>(${esc(u.serial)})</small> — <span class="status-tag ${getTagClass(getUserTag(u))}">${esc(getUserTag(u))}</span>
+      <b>${esc(u.name)}</b> <small>(${esc(u.serial)})</small> — <span class="status-tag ${getTagClass(getUserTag(u))}">${esc(getUserTag(u))}</span> ${u.isVIP ? '<span class="status-tag vip">VIP</span>' : ''}
     </div>
   `).join('');
 };
@@ -3781,7 +4276,7 @@ window.openCOMemberDetailPage = async function(serial) {
       <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Member Full Profile</span><span></span></div></header>
       <div class="main-content">
         <div class="card" style="border-left:5px solid var(--accent);line-height:1.7;font-size:13px;">
-          <h3>👤 ${esc(u.name)} <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span></h3>
+          <h3>👤 ${esc(u.name)} <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span> ${isUserVIP(u) ? '<span class="status-tag vip">VIP</span>' : ''}</h3>
           <div><b>Username:</b> ${esc(u.name || '-')}</div>
           <div><b>Serial Number:</b> <span class="copyable">${esc(u.serial)}</span></div>
           <div style="color:var(--accent2);"><b>🔒 Password:</b> <span class="copyable">${esc(u.password || '-')}</span></div>
@@ -3823,6 +4318,10 @@ function renderMemberActionControlsHTML(u) {
         `<button class="btn btn-warning" onclick="toggleBlockUser(${jsArg(s)},true)">Block</button>`
       }
       ${!u.isCO ? `<button class="btn" onclick="openPromoteDemoteModal(${jsArg(s)},${jsArg(u.name)})">Promote / Demote</button>` : ''}
+      ${!u.isCO ? (u.isVIP ?
+        `<button class="btn btn-danger" onclick="toggleUserVIP(${jsArg(s)},false)">👑 Remove VIP</button>` :
+        `<button class="btn btn-vip" onclick="toggleUserVIP(${jsArg(s)},true)">👑 Make VIP</button>`) : ''
+      }
       <button class="btn btn-vip" onclick="openCOValueModal(${jsArg(s)})">Value</button>
       <button class="btn btn-success" onclick="giveVIPTicketToUser(${jsArg(s)})">🎫 +1 VIP Ticket</button>
       <button class="btn btn-warning" onclick="giveMagicCoinsCO(${jsArg(s)})">🪙 +Magic Coins</button>
@@ -3911,7 +4410,10 @@ window.coManageUsers = async function(sortType){
             <strong>${esc(u.name)}</strong>
             ${u.hasMessagedCO ? `<span class="status-tag" style="background:#4caf50;">Msg: ${u.coMsgCount}</span>` : ''}
           </div>
-          <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span>
+          <div>
+            <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span>
+            ${u.isVIP ? '<span class="status-tag vip">VIP</span>' : ''}
+          </div>
         </div>
         <div style="font-size:11px;color:var(--muted);margin:4px 0 8px 0;">
           Serial: <span class="copyable">${esc(u.serial)}</span> | Date: ${relevantDate} | Score: <b id="scr_${esc(u.serial)}">${u.score || 0}</b> | 🪙 <b id="mc_${esc(u.serial)}">${u.magicCoins || 0}</b>
@@ -3968,8 +4470,8 @@ window.openCOValueModal = async function(serial) {
   const snap = await get(ref(db, `users/${serial}/value`));
   const curVal = snap.exists() ? snap.val() : '';
   showModal(`
-    <h3>📝 Value (স্থায়ী তথ্য)</h3>
-    <p style="font-size:12px;color:var(--muted);margin:6px 0;">এটি অটো-ডিলিট হবে না, কেবল CO পরিবর্তন করতে পারবেন।</p>
+    <h3>📝 Value (স্কোরের পাশে দেখা যাবে)</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;">এটি অটো-ডিলিট হবে না এবং স্কোরের পাশে প্রদর্শিত হবে।</p>
     <textarea class="input" id="coValInp" rows="4" placeholder="লিখুন...">${esc(curVal)}</textarea>
     <button class="btn btn-success" onclick="saveCOValue(${jsArg(serial)})">Save Value</button>
     <button class="btn btn-secondary" onclick="closeModal()">বাতিল</button>
@@ -3988,7 +4490,7 @@ window.giveVIPTicketToUser = async function(serial) {
   const snap = await get(ref(db, 'users/' + serial));
   if (!snap.exists()) return;
   const u = snap.val();
-  await update(ref(db, 'users/' + serial), { vipTickets: (u.vipTickets || 0) + 1, isVIP: true });
+  await update(ref(db, 'users/' + serial), { vipTickets: (u.vipTickets || 0) + 1 });
   playCustomSound('purchase');
   toast(`${u.name}-কে ১টি VIP Ticket দেওয়া হয়েছে!`);
 };
@@ -4006,15 +4508,26 @@ window.executePermanentDeleteUser = function(serial, name) {
   }
 };
 
-// ==================== CO CREATION FORMS (HOURS / MINUTES / SECONDS) ====================
+// ==================== CO CREATION FORMS (REQ #7: BASE64 PBQ UNLIMITED) ====================
 window.coAddQuest = function(){
   clearScreenListeners();
+  window.pendingPBQBase64 = '';
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Add New Quest</span><span></span></div></header>
       <div class="main-content">
-        <select class="input" id="qType" onchange="adjustQuestInputs()"><option value="mcq">MCQ</option><option value="vsaq">VSAQ</option><option value="break_hint">Break Hint (১০টি হিন্ট)</option><option value="picture">Picture URL</option></select>
-        <input class="input" id="qQ" placeholder="Question / Image URL">
+        <select class="input" id="qType" onchange="adjustQuestInputs()">
+          <option value="mcq">MCQ</option>
+          <option value="vsaq">VSAQ</option>
+          <option value="break_hint">Break Hint (১০টি হিন্ট)</option>
+          <option value="picture">PBQ (Picture Base64 / URL)</option>
+        </select>
+        <input class="input" id="qQ" placeholder="Question / Image URL (PBQ হলে নিচে ছবিও আপলোড করতে পারেন)">
+        <div id="pbqUploadContainer" style="display:none;margin-top:10px;padding:10px;border:1px dashed var(--accent);border-radius:8px;">
+          <label style="font-size:12px;font-weight:bold;color:var(--accent);display:block;">🖼️ PBQ ছবি আপলোড (Base64 — কোনো সাইজ লিমিট নেই):</label>
+          <input type="file" accept="image/*" class="input" id="pbqFileInput" onchange="handlePBQUpload(this)">
+          <div id="pbqPreviewBox" style="margin-top:8px;text-align:center;"></div>
+        </div>
         <input class="input" id="qCoAns" placeholder="Correct Answer (সঠিক উত্তর)">
         <input class="input" id="qOpt" placeholder="Options (MCQ এর জন্য সেমিকোলন ; দিয়ে আলাদা করুন)">
         <div id="hintInputsContainer" style="display:none; margin-top:10px;">
@@ -4028,16 +4541,49 @@ window.coAddQuest = function(){
     </div>
   `;
 };
+
 window.adjustQuestInputs = function() {
-  $('hintInputsContainer').style.display = $('qType').value === 'break_hint' ? 'block' : 'none';
+  const val = $('qType').value;
+  $('hintInputsContainer').style.display = val === 'break_hint' ? 'block' : 'none';
+  $('pbqUploadContainer').style.display = val === 'picture' ? 'block' : 'none';
 };
+
+window.handlePBQUpload = function(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    window.pendingPBQBase64 = e.target.result;
+    if ($('pbqPreviewBox')) {
+      $('pbqPreviewBox').innerHTML = `<img src="${esc(window.pendingPBQBase64)}" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:11px;color:var(--success);margin-top:4px;">✅ Base64 ছবি প্রস্তুত (${Math.round(file.size / 1024)} KB)</div>`;
+    }
+    toast('PBQ ছবি সফলভাবে লোড হয়েছে!');
+  };
+  reader.readAsDataURL(file);
+};
+
 window.saveQuest = async function(){
-  const type = $('qType').value; const question = $('qQ').value.trim();
-  const answer = $('qCoAns').value.trim(); const options = $('qOpt').value.split(';').map(s=>s.trim()).filter(Boolean);
-  const points = parseInt($('qPoints').value) || 0; const negative = parseInt($('qNegative').value) || 0;
+  const type = $('qType').value;
+  let question = $('qQ').value.trim();
+  const answer = $('qCoAns').value.trim();
+  const options = $('qOpt').value.split(';').map(s=>s.trim()).filter(Boolean);
+  const points = parseInt($('qPoints').value) || 0;
+  const negative = parseInt($('qNegative').value) || 0;
   const hints = $('qHints') ? $('qHints').value.trim() : "";
+  const imageData = (type === 'picture' && window.pendingPBQBase64) ? window.pendingPBQBase64 : '';
+
+  if (type === 'picture' && !question && !imageData) {
+    return toast('PBQ এর জন্য ডিভাইস থেকে ছবি আপলোড করুন অথবা ছবির URL দিন!');
+  }
+  if (type === 'picture' && !question && imageData) {
+    question = 'Picture Question';
+  }
   if(!question || !answer) return toast('প্রশ্ন ও সঠিক উত্তর দেওয়া আবশ্যিক!');
-  await push(ref(db, 'quests'), { type, question, answer, options, points, negative, hints, createdAt: Date.now() });
+
+  const payload = { type, question, answer, options, points, negative, hints, createdAt: Date.now() };
+  if (imageData) payload.imageData = imageData;
+
+  await push(ref(db, 'quests'), payload);
   await set(ref(db, 'indicators/quests'), { timestamp: Date.now() });
   handlePushNotification("New Quest Added", question);
   toast('নতুন কুইজ প্রশ্ন লাইভ এড হয়েছে!'); showCOPanel();
@@ -4279,7 +4825,7 @@ window.coManagePractice = async function() {
       <div class="main-content">
         <div class="card" style="border-color:var(--success);">
           <h3>⚙️ নিয়ম ও পয়েন্ট সেটিংস</h3>
-          <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">কুলডাউন সময়: প্রতি ২ ঘন্টা (02:00:00) পরপর | প্রশ্ন লুপে চলবে।</p>
+          <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">কুলডাউন সময়: প্রতি ৩ ঘন্টা (03:00:00) পরপর।</p>
           <label style="font-size:12px;">এন্ট্রি ফি (০ দিলে ফ্রি, একবার দিলে ২০ দিন ফ্রি):</label>
           <input class="input" id="prFee" type="number" value="${cfg.entryFee ?? 0}">
           <label style="font-size:12px;margin-top:6px;display:block;">সঠিক উত্তরে যোগ পয়েন্ট (ডিফল্ট ২):</label>
@@ -4463,9 +5009,9 @@ window.openCOReplyStream = function(userSerial, name) {
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="coContactMembers()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Chat: ${esc(name)}</span><span></span></div></header>
-      <div class="main-content" id="chatBox" style="height:calc(100vh - 140px);overflow-y:auto;"></div>
-      <div style="position:fixed;bottom:0;left:0;right:0;max-width:600px;margin:0 auto;padding:10px;background:var(--card);display:flex;gap:8px;border-top:1px solid var(--border)">
-        <input class="input" id="coReplyInput" placeholder="উত্তর টাইপ করুন..." style="margin:0" onkeydown="if(event.key==='Enter')sendCOReply(${jsArg(userSerial)})">
+      <div class="main-content" id="chatBox" style="height:calc(100vh - 150px);overflow-y:auto;"></div>
+      <div class="chat-composer">
+        <textarea class="input chat-textarea" id="coReplyInput" rows="1" placeholder="উত্তর টাইপ করুন... (Enter = নতুন লাইন)" oninput="autoResizeChatTextarea(this)"></textarea>
         <button class="btn btn-success" onclick="sendCOReply(${jsArg(userSerial)})" style="width:auto;margin:0">Reply</button>
       </div>
     </div>
@@ -4485,10 +5031,12 @@ window.openCOReplyStream = function(userSerial, name) {
 };
 
 window.sendCOReply = async function(userSerial) {
-  const txt = $('coReplyInput').value.trim();
+  const el = $('coReplyInput');
+  const txt = el.value.trim();
   if(!txt) return;
   await push(ref(db, 'co_messages/' + userSerial), { sender: currentUser.serial, text: txt, time: Date.now(), userName: 'CO' });
-  $('coReplyInput').value = '';
+  el.value = '';
+  autoResizeChatTextarea(el);
 };
 
 window.triggerSmartQuestReset = async function() {
