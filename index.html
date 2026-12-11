@@ -1402,7 +1402,7 @@ function loadScrollTagAndNotice(){
     el.innerHTML = items.map((n, i) => `
       <div class="notice-item-box">
         <div style="font-size:11px;color:#e65100;font-weight:bold;margin-bottom:3px;">
-          📌 নোটিশ #${i + 1} ${n.createdAt ? `• ${fmtDate(n.createdAt)}` : ''} ${n.lastDate ? `• মেয়াদ: ${esc(n.lastDate)}` : ''}
+          📌 নোটিশ ${i + 1} ${n.createdAt ? `• ${fmtDate(n.createdAt)}` : ''} ${n.lastDate ? `• মেয়াদ: ${esc(n.lastDate)}` : ''}
         </div>
         <div style="white-space:pre-wrap;line-height:1.5;">${linkifyEsc(n.text)}</div>
       </div>
