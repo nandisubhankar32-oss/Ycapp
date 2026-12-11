@@ -175,6 +175,21 @@ textarea.input { resize: vertical; font-family: inherit; }
   color: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px;
   box-shadow: 0 4px 10px rgba(255, 143, 0, 0.25);
 }
+.vip-switch-bar {
+  background: linear-gradient(135deg, #6a1b9a, #8e24aa);
+  color: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px;
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  box-shadow: 0 3px 10px rgba(142, 36, 170, 0.25); cursor: pointer;
+}
+.vip-switch-bar.locked {
+  background: linear-gradient(135deg, #546e7a, #455a64);
+  box-shadow: none;
+}
+.vip-pill-toggle {
+  background: rgba(255,255,255,0.22); color: #fff; padding: 6px 12px;
+  border-radius: 20px; font-size: 12px; font-weight: bold; white-space: nowrap;
+  border: 1px solid rgba(255,255,255,0.45);
+}
 .chat-composer {
   position:fixed;bottom:0;left:0;right:0;max-width:600px;margin:0 auto;padding:10px;background:var(--card);
   display:flex;gap:8px;align-items:flex-end;border-top:1px solid var(--border);z-index:100;
@@ -182,6 +197,28 @@ textarea.input { resize: vertical; font-family: inherit; }
 .chat-textarea {
   margin:0;resize:none;min-height:42px;max-height:110px;overflow-y:auto;line-height:1.4;
 }
+.mcq-opt-row {
+  display:flex; gap:8px; align-items:center; margin-top:8px; padding:6px;
+  border:1px solid var(--border); border-radius:8px; background:var(--bg);
+}
+.mcq-opt-row.is-correct {
+  border-color:var(--success); background:#e8f5e9;
+}
+.mcq-opt-row .input { margin-top:0; flex:1; }
+.mcq-ans-pill {
+  padding:8px 10px; border-radius:6px; border:1px solid var(--border); background:var(--card);
+  color:var(--text); cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap;
+}
+.mcq-ans-pill.active {
+  background:var(--success); color:#fff; border-color:var(--success);
+}
+.notice-item-box {
+  background:rgba(255,255,255,0.75); border:1px solid rgba(245,124,0,0.35);
+  border-radius:8px; padding:10px; margin-top:8px; color:#1a1a1a;
+}
+.guide-section { margin-bottom:12px; border-left:4px solid var(--accent); }
+.guide-section h4 { color:var(--accent); margin-bottom:6px; }
+.guide-section p, .guide-section li { font-size:13px; line-height:1.6; }
 </style>
 </head>
 <body>
@@ -192,7 +229,7 @@ textarea.input { resize: vertical; font-family: inherit; }
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
-import { getDatabase, ref, set, get, push, onValue, update, remove, query, orderByChild, runTransaction } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-database.js";
+import { getDatabase, ref, set, get, push, onValue, update, remove, runTransaction } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDbFaMS-WtEYho-rUG1b1YNnfcE44u3VXI",
@@ -283,6 +320,13 @@ function linkifyEsc(str) {
   return out;
 }
 
+function normalizeUrlHref(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s)) return s;
+  return 'https://' + s;
+}
+
 function jsArg(val) {
   return esc(JSON.stringify(String(val ?? '')));
 }
@@ -349,6 +393,7 @@ function getQuestTypeLabel(type) {
   if (t === 'vsaq') return 'VSAQ';
   if (t === 'break_hint') return 'Break Hint';
   if (t === 'picture') return 'PBQ (Picture)';
+  if (t === 'urlbq') return 'URLBQ (Link Quest)';
   return (type || 'Quest').toUpperCase();
 }
 
@@ -638,6 +683,13 @@ async function runAutoExpiryCheck(){
     const noticeSnap = await get(ref(db, 'notice_board'));
     if(noticeSnap.exists() && noticeSnap.val().lastDate && noticeSnap.val().lastDate < todayStr) await remove(ref(db, 'notice_board'));
 
+    const noticesSnap = await get(ref(db, 'notice_board_items'));
+    if(noticesSnap.exists()){
+      Object.entries(noticesSnap.val()).forEach(([nid, nObj]) => {
+        if(nObj.lastDate && nObj.lastDate < todayStr) remove(ref(db, `notice_board_items/${nid}`));
+      });
+    }
+
     for (const node of ['battles', 'tf_battles', 'paper_tests']) {
       const bSnap = await get(ref(db, node));
       if (bSnap.exists()) {
@@ -667,7 +719,7 @@ function handlePushNotification(title, body) {
 }
 
 function refreshIndicatorBadges() {
-  const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground', 'choice_up', 'notice_board'];
+  const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground', 'choice_up', 'notice_board', 'vip_panel'];
   const seenMap = currentUser?.seenIndicators || {};
   sections.forEach(sec => {
     const ts = window._indicatorTimestamps?.[sec] || 0;
@@ -685,7 +737,7 @@ function listenForGlobalIndicators() {
     return;
   }
   globalIndicatorsAttached = true;
-  const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground', 'choice_up', 'notice_board'];
+  const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground', 'choice_up', 'notice_board', 'vip_panel'];
   sections.forEach(sec => {
     onValue(ref(db, `indicators/${sec}`), snap => {
       if(snap.exists()) {
@@ -741,7 +793,7 @@ function checkNewPollPopup() {
   }).catch(()=>{});
 }
 
-// ==================== AUTH & RECOVERY (REQ #1) ====================
+// ==================== AUTH & RECOVERY ====================
 function renderAuth(){
   clearScreenListeners();
   currentScreenName = "auth";
@@ -870,6 +922,8 @@ function executePendingDeepLink() {
   else if (go === 'special') { showSpecialZone(); }
   else if (go === 'practice') { showPracticeGround(); }
   else if (go === 'choice_up') { showYourChoiceUp(); }
+  else if (go === 'vip_panel') { openVIPPanel(); }
+  else if (go === 'guideline') { showAppGuideline(); }
 }
 
 function updateLiveHeaderUI() {
@@ -888,7 +942,14 @@ function updateLiveHeaderUI() {
     $('hdrTag').textContent = t;
     $('hdrTag').className = `status-tag ${getTagClass(t)}`;
   }
-  if ($('hdrVip')) $('hdrVip').style.display = isUserVIP(currentUser) ? 'inline-block' : 'none';
+  const vipActive = isUserVIP(currentUser);
+  if ($('hdrVip')) $('hdrVip').style.display = vipActive ? 'inline-block' : 'none';
+  if ($('homeVipSwitch')) {
+    $('homeVipSwitch').className = 'vip-switch-bar' + (vipActive ? '' : ' locked');
+    if ($('homeVipSwitchTitle')) $('homeVipSwitchTitle').textContent = vipActive ? '👑 VIP Panel (Open)' : '👑 VIP Panel (Locked)';
+    if ($('homeVipSwitchSub')) $('homeVipSwitchSub').textContent = vipActive ? 'VIP Task Board, VIP Chat ও Ticket দেখতে ট্যাপ করুন' : 'শুধুমাত্র VIP ও CO সদস্যদের জন্য নির্ধারিত';
+    if ($('homeVipSwitchPill')) $('homeVipSwitchPill').textContent = vipActive ? 'OPEN ▶' : '🔒 LOCKED';
+  }
   applySavedThemeAndBrightness();
 }
 
@@ -954,7 +1015,7 @@ function logoutWithNotice() {
 }
 window.logoutWithNotice = logoutWithNotice;
 
-// ==================== HOME SCREEN (REQ #10: VALUE BESIDE SCORE) ====================
+// ==================== HOME SCREEN ====================
 function renderHome(){
   const u = currentUser;
   if(!u) return renderAuth();
@@ -967,6 +1028,7 @@ function renderHome(){
   const isMuted = getMuteState();
   const tag = getUserTag(u);
   const valText = (u.value || '').trim();
+  const vipActive = isUserVIP(u);
 
   $('app').innerHTML = `
     <header>
@@ -978,7 +1040,7 @@ function renderHome(){
           <span class="status-tag val" id="hdrValue" style="display:${valText?'inline-block':'none'};">${valText ? '✨ ' + esc(valText) : ''}</span>
           <span class="status-tag coin" id="hdrCoin">🪙 ${u.magicCoins || 0}</span>
           <span class="status-tag ${getTagClass(tag)}" id="hdrTag">${esc(tag)}</span>
-          <span class="status-tag vip" id="hdrVip" style="display:${isUserVIP(u)?'inline-block':'none'}">VIP</span>
+          <span class="status-tag vip" id="hdrVip" style="display:${vipActive?'inline-block':'none'}">VIP</span>
         </div>
         <span class="network-dot" id="netDot"></span>
       </div>
@@ -993,6 +1055,7 @@ function renderHome(){
             <button class="btn btn-secondary btn-sm" onclick="toggleDarkThemeLive()">Dark Mode</button>
             <button class="btn ${isMuted ? 'btn-danger' : 'btn-success'} btn-sm" id="muteBtn" onclick="toggleMuteState()">${isMuted ? '🔇 Muted' : '🔊 Sound On'}</button>
             <button class="btn btn-sm" onclick="openSoundTesterModal()">🎵 ৫টি মিউজিক</button>
+            <button class="btn btn-warning btn-sm" onclick="showAppGuideline()">📘 গাইডলাইন</button>
           </div>
           <div style="display:flex; align-items:center; gap:10px; background:var(--bg); padding:8px; border-radius:8px;">
             <span style="font-size:11px;">🔆 Brightness:</span>
@@ -1002,10 +1065,21 @@ function renderHome(){
         </div>
       </div>
 
+      <!-- VIP PANEL SWITCH ON HOME SCREEN (REQ #8) -->
+      <div class="vip-switch-bar ${vipActive ? '' : 'locked'}" id="homeVipSwitch" onclick="openVIPPanel()" style="position:relative;">
+        <span class="new-label-tag" id="new_vip_panel">New</span>
+        <div>
+          <div style="font-size:15px;font-weight:bold;" id="homeVipSwitchTitle">${vipActive ? '👑 VIP Panel (Open)' : '👑 VIP Panel (Locked)'}</div>
+          <div style="font-size:11px;opacity:0.92;margin-top:2px;" id="homeVipSwitchSub">${vipActive ? 'VIP Task Board, VIP Chat ও Ticket দেখতে ট্যাপ করুন' : 'শুধুমাত্র VIP ও CO সদস্যদের জন্য নির্ধারিত'}</div>
+        </div>
+        <div class="vip-pill-toggle" id="homeVipSwitchPill">${vipActive ? 'OPEN ▶' : '🔒 LOCKED'}</div>
+      </div>
+
+      <!-- MULTI-NOTICE BOARD (REQ #7) -->
       <div class="card" style="background:#fffde7; border-left:5px solid var(--warning); position: relative;">
         <span class="new-label-tag" id="new_notice_board">New</span>
         <h3 style="color:var(--warning)">📌 নোটিশ বোর্ড (Notice Board)</h3>
-        <p id="boardNoticeText" style="margin-top:8px; font-size:14px; white-space:pre-wrap; line-height:1.4; color:#1a1a1a;">কোনো নোটিশ নেই।</p>
+        <div id="boardNoticeList" style="margin-top:8px; font-size:14px; color:#1a1a1a;">কোনো নোটিশ নেই।</div>
       </div>
 
       <div class="nav-grid">
@@ -1054,6 +1128,9 @@ function renderHome(){
         <div class="nav-btn" onclick="showLinksScreen()">
           <div class="icon">🔗</div><div class="label">Links Portal</div>
         </div>
+        <div class="nav-btn" onclick="showAppGuideline()">
+          <div class="icon">📘</div><div class="label">Guideline</div>
+        </div>
       </div>
     </div>
     
@@ -1069,6 +1146,165 @@ function renderHome(){
   checkNewPollPopup();
 }
 window.renderHome = renderHome;
+
+// ==================== APP GUIDELINE (REQ #5) ====================
+window.showAppGuideline = function() {
+  if(currentUser?.isBlocked) return renderBlockedScreen();
+  clearScreenListeners();
+  currentScreenName = "guideline";
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header>
+        <div class="header-top">
+          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <span>📘 YourChoice গাইডলাইন</span>
+          <button class="link-inline-btn" onclick="shareDeepLink({go:'guideline'},'গাইডলাইন লিংক')">🔗</button>
+        </div>
+      </header>
+      <div class="main-content">
+        <div class="card" style="background:linear-gradient(135deg,#0288d1,#00897b);color:#fff;">
+          <h2>🌟 YourChoice অ্যাপ পরিচিতি</h2>
+          <p style="font-size:13px;margin-top:6px;line-height:1.6;">এই গাইডলাইনটি পড়লে আপনি অ্যাপের প্রতিটি অপশন, নিয়মাবলী, পয়েন্ট সিস্টেম এবং কমিউনিটি ফিচার সম্পর্কে পরিষ্কার ধারণা পাবেন।</p>
+        </div>
+
+        <div class="card guide-section">
+          <h4>১. অ্যাকাউন্ট, সিরিয়াল ও রিকভারি</h4>
+          <p>• নতুন অ্যাকাউন্ট করলে আপনাকে একটি ইউনিক সিরিয়াল নাম্বার (যেমন: <code>YC_XXXXXX</code>) দেওয়া হবে।<br>
+          • <b>Profile</b> পেজে গিয়ে আপনি নিজের সিরিয়াল ও পাসওয়ার্ড পরিবর্তন করতে পারবেন এবং <b>প্রোফাইল রিকভারি লিংক</b> কপি করে সংরক্ষণ করতে পারবেন।<br>
+          • প্রথমবার প্রোফাইল তথ্য (স্কুল, ক্লাস, মোবাইল ইত্যাদি) সেভ করা সম্পূর্ণ ফ্রি; পরবর্তীতে আপডেট করলে <b>৫০ স্কোর</b> কাটা যাবে।</p>
+        </div>
+
+        <div class="card guide-section">
+          <h4>২. ডিসপ্লে, সাউন্ড ও নোটিশ বোর্ড</h4>
+          <p>• হোম স্ক্রিন থেকেই Dark Mode, Brightness স্লাইডার, Blue-cut চোখের সুরক্ষা ফিল্টার এবং ৫ ধরনের মিউজিক/সাউন্ড Mute বা Unmute করা যায়।<br>
+          • <b>নোটিশ বোর্ডে</b> CO কর্তৃক প্রকাশিত একাধিক গুরুত্বপূর্ণ নোটিশ দেখা যায় এবং লাল স্ক্রল ট্যাগে জরুরি বার্তা ভাসে।</p>
+        </div>
+
+        <div class="card guide-section">
+          <h4>৩. 📚 Quest (প্রশ্নোত্তর চ্যালেঞ্জ)</h4>
+          <p>• নীল ডট থাকা প্রশ্নগুলোতে আপনার উত্তর দেওয়া বাকি আছে। ৫ ধরনের প্রশ্ন থাকতে পারে:<br>
+          &nbsp;&nbsp;— <b>MCQ:</b> অপশন বাছাই করে উত্তর দিন।<br>
+          &nbsp;&nbsp;— <b>VSAQ:</b> সংক্ষিপ্ত উত্তর টাইপ করে দিন।<br>
+          &nbsp;&nbsp;— <b>Break Hint:</b> ধাপে ধাপে হিন্ট দেখে উত্তর অনুমান করুন।<br>
+          &nbsp;&nbsp;— <b>PBQ:</b> ছবি দেখে উত্তর দিন।<br>
+          &nbsp;&nbsp;— <b>URLBQ:</b> প্রশ্নে থাকা লিংকে প্রবেশ করে তথ্য দেখে উত্তর দিন।<br>
+          • উত্তর না দিয়ে প্রশ্ন থেকে বেরিয়ে এলে নেগেটিভ মার্কিং কাটা যেতে পারে। উত্তর দেওয়ার পর <b>‘বাকি থাকা প্রশ্নে যান’</b> বাটনে চাপলেই পরের উত্তর না দেওয়া প্রশ্ন ওপেন হবে।</p>
+        </div>
+
+        <div class="card guide-section">
+          <h4>৪. ⚔️ Battle Arena ও 🏋️ Practice Ground</h4>
+          <p>• <b>Mega Battle:</b> নির্দিষ্ট সময়সীমার মধ্যে টাইমারসহ লাইভ কুইজ যুদ্ধ।<br>
+          • <b>T/F Battle:</b> সত্য [T] / মিথ্যা [F] ভিত্তিক দ্রুত পরীক্ষা।<br>
+          • <b>Paper Test:</b> ঘন্টা-মিনিট-সেকেন্ডের পূর্ণাঙ্গ MCQ ও VSAQ পরীক্ষা।<br>
+          • <b>Practice Ground:</b> Plus-Member ও Elder-দের জন্য কোনো রকম কুলডাউন ছাড়াই যতবার খুশি প্র্যাকটিস করার জায়গা!</p>
+        </div>
+
+        <div class="card guide-section">
+          <h4>৫. ✒️ Special Zone ও 📊 Poll</h4>
+          <p>• <b>Special Zone:</b> Plus-Member, Elder ও CO-দের জন্য বিশেষ প্রশ্ন এবং Elder Fight Room (যে সবার আগে উত্তর দেবে সে-ই পয়েন্ট পাবে)।<br>
+          • <b>Poll:</b> যেকোনো পোলে আপনার মতামত ভোট ও কমেন্ট করতে পারবেন।</p>
+        </div>
+
+        <div class="card guide-section">
+          <h4>৬. 🛒 Your Choice Up ও 🪙 Magic Coins</h4>
+          <p>• MRP অথবা Magic Coins ব্যবহার করে প্রিমিয়াম প্যাক কেনা যায় (QR স্ক্যান ও রিকোয়েস্ট অ্যাপ্রুভাল সিস্টেম)।<br>
+          • Magic Coins বন্ধুদের কাছে ট্রান্সফার করা যায়। ৩০ দিন অব্যবহৃত থাকলে কয়েন স্বয়ংক্রিয়ভাবে মুছে যায়।</p>
+        </div>
+
+        <div class="card guide-section">
+          <h4>৭. 👥 Contact Center, 📖 Literature ও 🔗 Links</h4>
+          <p>• বন্ধু তৈরি করা, কাস্টম নাম দেওয়া, লং-প্রেসে মেসেজ কপি/ডিলিট বা আনফ্রেন্ড করা যায়।<br>
+          • নিজের গ্রুপ তৈরি করা, অ্যাডমিন বানানো এবং CO Chat-এ সরাসরি CO-কে মেসেজ করা যায়।<br>
+          • Literature-এ লেখা পড়তে, কপি করতে ও নিজের লেখা প্রকাশ করতে পারবেন।</p>
+        </div>
+
+        <div class="card guide-section" style="border-left-color:var(--vip);">
+          <h4 style="color:var(--vip);">৮. 👑 VIP Panel ও টাস্ক বোর্ড</h4>
+          <p>• হোম স্ক্রিনের <b>VIP Panel</b> সুইচ থেকে VIP-রা <b>VIP Task Board</b> (CO প্রদত্ত বিশেষ টাস্ক), <b>VIP Chat</b>, <b>VIP Polls</b> এবং <b>VIP Tickets</b> ব্যবহার করতে পারবেন।<br>
+          • ১টি VIP Ticket কনভার্ট করে +১০০ স্কোর নেওয়া যায় অথবা অন্য মেম্বারকে ট্রান্সফার করা যায়।</p>
+        </div>
+      </div>
+    </div>
+  `;
+};
+
+// ==================== VIP PANEL & VIP TASK BOARD (REQ #6, #8) ====================
+window.openVIPPanel = function() {
+  if (!currentUser) return;
+  if (currentUser.isBlocked) return renderBlockedScreen();
+  if (!isUserVIP(currentUser)) {
+    playCustomSound('alert');
+    showModal(`
+      <h3 style="color:var(--vip);">🔒 VIP Panel</h3>
+      <p style="margin:10px 0;font-size:13px;">এই প্যানেলটি শুধুমাত্র <b>VIP</b> এবং <b>CO</b> সদস্যদের জন্য। VIP সদস্য হতে CO-এর সাথে যোগাযোগ করুন।</p>
+      <button class="btn" onclick="closeModal()">ঠিক আছে</button>
+    `);
+    return;
+  }
+
+  clearScreenListeners();
+  currentScreenName = "vip_panel";
+  markSectionAsSeen('vip_panel');
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header>
+        <div class="header-top">
+          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <span style="color:var(--vip);font-weight:bold;">👑 VIP Panel</span>
+          <button class="link-inline-btn" onclick="shareDeepLink({go:'vip_panel'},'VIP Panel লিংক')">🔗</button>
+        </div>
+      </header>
+      <div class="main-content">
+        <div class="card" style="background:linear-gradient(135deg,#6a1b9a,#8e24aa);color:#fff;border:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <h3 style="margin-bottom:4px;">👑 স্বাগতম, ${esc(currentUser.name)}</h3>
+              <div style="font-size:12px;opacity:0.9;">🎫 VIP Tickets: <b>${currentUser.vipTickets || 0}</b> | 🪙 Coins: <b>${currentUser.magicCoins || 0}</b></div>
+            </div>
+            <span class="status-tag" style="background:rgba(255,255,255,0.22);">VIP ACTIVE</span>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            <button class="btn btn-sm" style="background:#fff;color:#6a1b9a;font-weight:bold;flex:1;" onclick="openVIPChat()">💬 VIP Chat Room</button>
+            <button class="btn btn-sm" style="background:#ffb300;color:#1a1a1a;font-weight:bold;flex:1;" onclick="openVIPTicketModal()">🎫 VIP Ticket</button>
+          </div>
+        </div>
+
+        <div class="card" style="border-left:5px solid var(--vip);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <h3 style="color:var(--vip);">📌 VIP Task Board</h3>
+            ${currentUser.isCO ? `<button class="btn btn-vip btn-sm" onclick="coManageVIP()">⚙️ Manage Tasks</button>` : ''}
+          </div>
+          <p style="font-size:11px;color:var(--muted);margin-bottom:8px;">CO প্যানেল থেকে নির্ধারিত সকল VIP টাস্ক এখানে দেখা যাবে।</p>
+          <div id="vipTaskBoardList">লোড হচ্ছে...</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  trackUnsub(onValue(ref(db, 'vip_tasks'), snap => {
+    const area = $('vipTaskBoardList');
+    if (!area) return;
+    if (!snap.exists()) {
+      area.innerHTML = '<div style="padding:12px;background:var(--bg);border-radius:8px;font-size:13px;color:var(--muted);">বর্তমানে কোনো VIP টাস্ক নির্ধারিত নেই।</div>';
+      return;
+    }
+    let html = '';
+    Object.entries(snap.val()).reverse().forEach(([tid, t]) => {
+      html += `
+        <div class="card" style="background:var(--bg);border-left:4px solid var(--vip);margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+            <h4 style="color:var(--vip);">⭐ ${esc(t.title || 'VIP Task')}</h4>
+            <small style="color:var(--muted);font-size:10px;">${fmtDate(t.createdAt)}</small>
+          </div>
+          <p style="margin-top:6px;white-space:pre-wrap;font-size:13px;line-height:1.5;">${linkifyEsc(t.desc)}</p>
+          ${currentUser.isCO ? `<button class="btn btn-danger btn-sm" style="margin-top:8px;" onclick="deleteVIPTaskCO(${jsArg(tid)})">🗑️ Delete Task</button>` : ''}
+        </div>
+      `;
+    });
+    area.innerHTML = html;
+  }));
+};
 
 window.openSoundTesterModal = function() {
   showModal(`
@@ -1142,9 +1378,45 @@ function loadScrollTagAndNotice(){
     const data = snap.val(); const element = $('noticeText');
     if(element) element.textContent = (data && data.text) ? data.text : 'Welcome to YourChoice!';
   }));
-  trackUnsub(onValue(ref(db, 'notice_board'), snap=>{
-    const data = snap.val(); const element = $('boardNoticeText');
-    if(element) element.innerHTML = (data && data.text) ? linkifyEsc(data.text) : 'বর্তমানে কোনো নোটিশ নেই।';
+
+  let legacyNotice = null;
+  let multiNotices = [];
+
+  const renderCombinedNotices = () => {
+    const el = $('boardNoticeList');
+    if (!el) return;
+    const todayStr = new Date().toISOString().split('T')[0];
+    const items = [];
+    if (legacyNotice && legacyNotice.text && (!legacyNotice.lastDate || legacyNotice.lastDate >= todayStr)) {
+      items.push({ text: legacyNotice.text, lastDate: legacyNotice.lastDate, createdAt: legacyNotice.createdAt || 0 });
+    }
+    multiNotices.forEach(n => {
+      if (n && n.text && (!n.lastDate || n.lastDate >= todayStr)) items.push(n);
+    });
+    items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+    if (!items.length) {
+      el.innerHTML = 'বর্তমানে কোনো নোটিশ নেই।';
+      return;
+    }
+    el.innerHTML = items.map((n, i) => `
+      <div class="notice-item-box">
+        <div style="font-size:11px;color:#e65100;font-weight:bold;margin-bottom:3px;">
+          📌 নোটিশ #${i + 1} ${n.createdAt ? `• ${fmtDate(n.createdAt)}` : ''} ${n.lastDate ? `• মেয়াদ: ${esc(n.lastDate)}` : ''}
+        </div>
+        <div style="white-space:pre-wrap;line-height:1.5;">${linkifyEsc(n.text)}</div>
+      </div>
+    `).join('');
+  };
+
+  trackUnsub(onValue(ref(db, 'notice_board'), snap => {
+    legacyNotice = snap.exists() ? snap.val() : null;
+    renderCombinedNotices();
+  }));
+
+  trackUnsub(onValue(ref(db, 'notice_board_items'), snap => {
+    multiNotices = snap.exists() ? Object.values(snap.val()) : [];
+    renderCombinedNotices();
   }));
 }
 
@@ -1349,7 +1621,7 @@ window.confirmTransferMagicCoins = async function() {
   showYourChoiceUp();
 };
 
-// ==================== PROFILE SCREEN (REQ #11: EDIT SERIAL & PASSWORD) ====================
+// ==================== PROFILE SCREEN ====================
 window.showUserProfileScreen = function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -1450,19 +1722,16 @@ window.updateSerialAndPassword = async function() {
     return;
   }
 
-  // Safely migrate all user data from oldSerial -> newSerial
   try {
     const oldSnap = await get(ref(db, 'users/' + oldSerial));
     if (!oldSnap.exists()) return toast('অ্যাকাউন্ট পাওয়া যায়নি!');
     const updatedUserObj = { ...oldSnap.val(), serial: newSerial, password: newPassword };
 
-    // Unsubscribe current listener before modifying users/oldSerial
     if (userSyncUnsub) { userSyncUnsub(); userSyncUnsub = null; }
     userSyncListenerAttached = false;
 
     await set(ref(db, 'users/' + newSerial), updatedUserObj);
 
-    // Migrate friends
     const fSnap = await get(ref(db, 'friends/' + oldSerial));
     if (fSnap.exists()) {
       const fMap = fSnap.val();
@@ -1474,7 +1743,6 @@ window.updateSerialAndPassword = async function() {
       await remove(ref(db, 'friends/' + oldSerial));
     }
 
-    // Migrate per-user nodes
     const perUserNodes = ['requests', 'quest_answers', 'special_answers', 'custom_nicknames', 'co_messages'];
     for (const node of perUserNodes) {
       const nSnap = await get(ref(db, `${node}/${oldSerial}`));
@@ -1484,7 +1752,6 @@ window.updateSerialAndPassword = async function() {
       }
     }
 
-    // Migrate groups membership / admins / creator
     const gSnap = await get(ref(db, 'groups'));
     if (gSnap.exists()) {
       for (const [gid, g] of Object.entries(gSnap.val())) {
@@ -1557,7 +1824,7 @@ window.saveUserProfile = async function() {
   await update(ref(db, 'users/' + currentUser.serial), updates);
 };
 
-// ==================== QUEST CHAIN SYSTEM (REQ #3, #6, #7) ====================
+// ==================== QUEST CHAIN SYSTEM (REQ #1 & #3) ====================
 window.showQuest = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -1579,7 +1846,7 @@ window.showQuest = function(){
 };
 
 function loadQuests(){
-  trackUnsub(onValue(query(ref(db, 'quests'), orderByChild('createdAt')), async snap=>{
+  trackUnsub(onValue(ref(db, 'quests'), async snap=>{
     const ansSnap = await get(ref(db, 'quest_answers/' + currentUser.serial));
     const userAnswers = ansSnap.exists() ? ansSnap.val() : {};
 
@@ -1589,13 +1856,12 @@ function loadQuests(){
           <h3 style="color:var(--accent)">Available Quests</h3>
           <small style="color:var(--muted)"><span class="blue-dot-quest"></span> নীল ডট = উত্তর দেওয়া বাকি আছে</small>
         </div>
-        <button class="btn btn-sm btn-warning" onclick="openNextRemainingQuest()">▶ বাকি থাকা প্রশ্নের উত্তর দিন</button>
+        <button class="btn btn-sm btn-warning" onclick="openNextRemainingQuest()">▶ বাকি থাকা প্রশ্নে যান</button>
       </div>
     `;
     if(snap.exists()){
-      let items = [];
-      snap.forEach(child => { items.push({id: child.key, ...child.val()}); });
-      items.reverse();
+      let items = Object.entries(snap.val()).map(([id, val]) => ({ id, ...val }));
+      items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       items.forEach(q => {
         const isAnswered = Boolean(userAnswers[q.id]);
         const typeLabel = getQuestTypeLabel(q.type);
@@ -1606,7 +1872,7 @@ function loadQuests(){
                 ${!isAnswered ? `<span class="blue-dot-quest"></span> উত্তর বাকি আছে` : '✅ উত্তর দেওয়া হয়েছে'}
               </div>
               <div style="margin:8px 0;font-weight:700;font-size:16px;color:var(--accent);">প্রশ্নের ধরন: ${esc(typeLabel)}</div>
-              <div style="font-size:12px;color:var(--success)">+${q.points} points | Minus: ${q.negative || 0}</div>
+              <div style="font-size:12px;color:var(--success)">+${q.points ?? 0} points | Minus: ${q.negative || 0}</div>
             </div>
             <div style="display:flex;gap:6px;margin-top:8px;">
               <button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(q.id)}},'প্রশ্নের লিংক')">🔗 Share</button>
@@ -1630,81 +1896,97 @@ function renderQuestQuestionMedia(q) {
       out += `<p style="color:var(--accent2);margin:8px 0;">ছবি পাওয়া যায়নি।</p>`;
     }
     if (q.question && q.question !== imgSrc && !q.question.startsWith('data:image/')) {
-      out += `<h3 style="margin:6px 0;">${linkifyEsc(q.question)}</h3>`;
+      out += `<h3 style="margin:6px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h3>`;
     }
     return out;
+  }
+  if (q.type === 'urlbq') {
+    const href = normalizeUrlHref(q.url);
+    return `
+      ${href ? `
+        <div style="margin:10px 0;padding:10px;background:#e3f2fd;border-radius:8px;border-left:4px solid var(--accent);">
+          <div style="font-size:11px;color:#0277bd;font-weight:bold;margin-bottom:4px;">🌐 সংযুক্ত লিংক (ক্লিক করে ভিজিট করুন):</div>
+          <a href="${esc(href)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:bold;word-break:break-all;text-decoration:underline;">🔗 ${esc(href)}</a>
+        </div>
+      ` : ''}
+      <h3 style="margin:10px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h3>
+    `;
   }
   return `<h3 style="margin:10px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h3>`;
 }
 
 window.startQuest = async function(id){
-  const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
-  if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
-  clearScreenListeners();
-  const snap = await get(ref(db, 'quests/' + id)); if(!snap.exists()) return toast('প্রশ্নটি পাওয়া যায়নি!');
-  const q = snap.val();
-  const ansSnap = await get(ref(db, 'quest_answers/' + currentUser.serial + '/' + id));
+  try {
+    const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
+    if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
+    clearScreenListeners();
+    const snap = await get(ref(db, 'quests/' + id)); if(!snap.exists()) return toast('প্রশ্নটি পাওয়া যায়নি!');
+    const q = snap.val();
+    const ansSnap = await get(ref(db, 'quest_answers/' + currentUser.serial + '/' + id));
 
-  if(ansSnap.exists()){
-    playCustomSound('alert');
-    const prev = ansSnap.val();
-    const qDisplay = renderQuestQuestionMedia(q);
+    if(ansSnap.exists()){
+      playCustomSound('alert');
+      const prev = ansSnap.val();
+      const qDisplay = renderQuestQuestionMedia(q);
+      $('app').innerHTML = `
+        <div class="screen active">
+          <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Info (${esc(getQuestTypeLabel(q.type))})</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(id)}},'প্রশ্নের লিংক')">🔗 Link</button></div></header>
+          <div class="main-content">
+            <div class="card" style="border-left:5px solid var(--warning);">
+              <h3 style="color:var(--accent2);margin-bottom:8px;">আপনি আগেই এর উত্তর দিয়ে দিয়েছেন।</h3>
+              ${qDisplay}
+              <div style="background:var(--bg);padding:10px;border-radius:8px;margin:8px 0;font-size:13px;">
+                <div>✅ <b>আসল উত্তর:</b> ${linkifyEsc(q.answer)}</div>
+                <div style="margin-top:4px;">📝 <b>আপনার উত্তর:</b> ${esc(prev.answer)} (প্রাপ্ত স্কোর: ${prev.score})</div>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:12px;">
+                <button class="btn btn-secondary" style="margin:0;" onclick="showQuest()">A. Back</button>
+                <button class="btn btn-warning" style="margin:0;" onclick="openNextRemainingQuest()">B. বাকি থাকা প্রশ্নে যান</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    window.currentQuestData = q;
+    window.currentQuestId = id;
+    let contentHTML = renderQuestQuestionMedia(q);
+    let answerHTML = '';
+    if(q.type === 'mcq'){
+      (q.options || []).forEach((opt, i)=>{
+        const trimmed = String(opt || '').trim();
+        if (trimmed) answerHTML += `<button class="btn btn-secondary" style="margin-top:5px;" id="qOptBtn_${i}">${linkifyEsc(trimmed)}</button>`;
+      });
+    } else if(q.type === 'break_hint'){
+      window.currentHintIndex = 0;
+      window.hintArray = q.hints ? q.hints.split('|').map(h=>h.trim()).filter(Boolean) : [];
+      renderBreakHintQuest(id, q);
+      return;
+    } else {
+      answerHTML = `<input class="input" id="qAns" placeholder="উত্তর টাইপ করো..."><button class="btn" onclick="submitQuestAnswer(${jsArg(id)},$('qAns').value)">Submit</button>`;
+    }
+
     $('app').innerHTML = `
       <div class="screen active">
-        <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Info (${esc(getQuestTypeLabel(q.type))})</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(id)}},'প্রশ্নের লিংক')">🔗 Link</button></div></header>
+        <header><div class="header-top"><button onclick="handleQuestExit()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>${esc(getQuestTypeLabel(q.type))}</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(id)}},'প্রশ্নের লিংক')">🔗 Link</button></div></header>
         <div class="main-content">
-          <div class="card" style="border-left:5px solid var(--warning);">
-            <h3 style="color:var(--accent2);margin-bottom:8px;">আপনি আগেই এর উত্তর দিয়ে দিয়েছেন।</h3>
-            ${qDisplay}
-            <div style="background:var(--bg);padding:10px;border-radius:8px;margin:8px 0;font-size:13px;">
-              <div>✅ <b>আসল উত্তর:</b> ${linkifyEsc(q.answer)}</div>
-              <div style="margin-top:4px;">📝 <b>আপনার উত্তর:</b> ${esc(prev.answer)} (প্রাপ্ত স্কোর: ${prev.score})</div>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:12px;">
-              <button class="btn btn-secondary" style="margin:0;" onclick="showQuest()">A. Back</button>
-              <button class="btn btn-warning" style="margin:0;" onclick="openNextRemainingQuest()">B. বাকি থাকা প্রশ্নের উত্তর দিন</button>
-            </div>
+          <div class="card">
+            <div style="font-size:12px;color:var(--muted);"><span class="blue-dot-quest"></span> ধরন: <b>${esc(getQuestTypeLabel(q.type))}</b> | +${q.points ?? 0} পয়েন্ট | ভুল হলে -${q.negative || 0} পয়েন্ট</div>
+            ${contentHTML}${answerHTML}
           </div>
         </div>
       </div>
     `;
-    return;
-  }
-
-  window.currentQuestData = q;
-  window.currentQuestId = id;
-  let contentHTML = renderQuestQuestionMedia(q);
-  let answerHTML = '';
-  if(q.type === 'mcq'){
-    (q.options || []).forEach((opt, i)=>{
-      const trimmed = opt.trim();
-      if (trimmed) answerHTML += `<button class="btn btn-secondary" style="margin-top:5px;" id="qOptBtn_${i}">${linkifyEsc(trimmed)}</button>`;
-    });
-  } else if(q.type === 'break_hint'){
-    window.currentHintIndex = 0;
-    window.hintArray = q.hints ? q.hints.split('|').map(h=>h.trim()).filter(Boolean) : [];
-    renderBreakHintQuest(id, q);
-    return;
-  } else {
-    answerHTML = `<input class="input" id="qAns" placeholder="উত্তর টাইপ করো..."><button class="btn" onclick="submitQuestAnswer(${jsArg(id)},$('qAns').value)">Submit</button>`;
-  }
-
-  $('app').innerHTML = `
-    <div class="screen active">
-      <header><div class="header-top"><button onclick="handleQuestExit()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>${esc(getQuestTypeLabel(q.type))}</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(id)}},'প্রশ্নের লিংক')">🔗 Link</button></div></header>
-      <div class="main-content">
-        <div class="card">
-          <div style="font-size:12px;color:var(--muted);"><span class="blue-dot-quest"></span> ধরন: <b>${esc(getQuestTypeLabel(q.type))}</b> | +${q.points} পয়েন্ট | ভুল হলে -${q.negative || 0} পয়েন্ট</div>
-          ${contentHTML}${answerHTML}
-        </div>
-      </div>
-    </div>
-  `;
-  if (q.type === 'mcq') {
-    (q.options || []).forEach((opt, i) => {
-      const btn = $(`qOptBtn_${i}`);
-      if (btn) btn.onclick = () => submitQuestAnswer(id, opt.trim());
-    });
+    if (q.type === 'mcq') {
+      (q.options || []).forEach((opt, i) => {
+        const btn = $(`qOptBtn_${i}`);
+        if (btn) btn.onclick = () => submitQuestAnswer(id, String(opt || '').trim());
+      });
+    }
+  } catch (e) {
+    toast('প্রশ্ন ওপেন করতে সমস্যা হয়েছে!');
   }
 };
 
@@ -1715,7 +1997,6 @@ window.handleQuestExit = async function() {
     const q = window.currentQuestData;
     const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
     let minusPoints = q.negative ? parseInt(q.negative) : 0;
-    if(q.type === 'break_hint' && minusPoints === 0) minusPoints = 5;
     await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Exited Without Answering", score: -minusPoints, time: Date.now() });
     let newTotalScore = Math.max(0, (uCheckSnap.val().score || 0) - minusPoints);
     await update(ref(db, 'users/' + currentUser.serial), { score: newTotalScore });
@@ -1741,7 +2022,7 @@ function renderQuestResultScreen(isCorrect, scoreDelta, q, userAns) {
           </div>
           <div style="display:flex;gap:8px;margin-top:14px;">
             <button class="btn btn-secondary" style="margin:0;" onclick="showQuest()">A. Back</button>
-            <button class="btn btn-warning" style="margin:0;" onclick="openNextRemainingQuest()">B. বাকি থাকা প্রশ্নের উত্তর দিন</button>
+            <button class="btn btn-warning" style="margin:0;" onclick="openNextRemainingQuest()">B. বাকি থাকা প্রশ্নে যান</button>
           </div>
         </div>
       </div>
@@ -1750,55 +2031,76 @@ function renderQuestResultScreen(isCorrect, scoreDelta, q, userAns) {
 }
 
 window.openNextRemainingQuest = async function() {
-  const [qSnap, ansSnap] = await Promise.all([
-    get(query(ref(db, 'quests'), orderByChild('createdAt'))),
-    get(ref(db, 'quest_answers/' + currentUser.serial))
-  ]);
-  const userAnswers = ansSnap.exists() ? ansSnap.val() : {};
-  let nextQuestId = null;
-  if (qSnap.exists()) {
-    qSnap.forEach(child => {
-      if (!nextQuestId && !userAnswers[child.key]) {
-        nextQuestId = child.key;
+  try {
+    if (!currentUser?.serial) return toast('দয়া করে আবার লগইন করুন!');
+    const [qSnap, ansSnap] = await Promise.all([
+      get(ref(db, 'quests')),
+      get(ref(db, 'quest_answers/' + currentUser.serial))
+    ]);
+    const userAnswers = ansSnap.exists() ? ansSnap.val() : {};
+    let nextQuestId = null;
+
+    if (qSnap.exists()) {
+      const items = Object.entries(qSnap.val()).map(([id, val]) => ({ id, ...val }));
+      items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      const curIdx = window.currentQuestId ? items.findIndex(x => x.id === window.currentQuestId) : -1;
+      if (curIdx >= 0) {
+        for (let i = curIdx + 1; i < items.length; i++) {
+          if (!userAnswers[items[i].id]) { nextQuestId = items[i].id; break; }
+        }
       }
-    });
-  }
-  if (nextQuestId) {
-    startQuest(nextQuestId);
-  } else {
-    playCustomSound('victory');
-    $('app').innerHTML = `
-      <div class="screen active">
-        <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Chain</span><span></span></div></header>
-        <div class="main-content">
-          <div class="card" style="text-align:center;padding:30px 16px;border-top:4px solid var(--success);">
-            <h2>🎉 কোন প্রশ্নের উত্তর দেওয়া বাকি নেই।</h2>
-            <p style="font-size:13px;color:var(--muted);margin:10px 0;">আপনি উপলব্ধ সব কোয়েস্ট প্রশ্নের উত্তর দিয়েছেন।</p>
-            <button class="btn" onclick="showQuest()">A. Back</button>
+      if (!nextQuestId) {
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].id !== window.currentQuestId && !userAnswers[items[i].id]) {
+            nextQuestId = items[i].id;
+            break;
+          }
+        }
+      }
+    }
+
+    if (nextQuestId) {
+      await startQuest(nextQuestId);
+    } else {
+      playCustomSound('victory');
+      $('app').innerHTML = `
+        <div class="screen active">
+          <header><div class="header-top"><button onclick="showQuest()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Quest Chain</span><span></span></div></header>
+          <div class="main-content">
+            <div class="card" style="text-align:center;padding:30px 16px;border-top:4px solid var(--success);">
+              <h2>🎉 কোন প্রশ্নের উত্তর দেওয়া বাকি নেই।</h2>
+              <p style="font-size:13px;color:var(--muted);margin:10px 0;">আপনি উপলব্ধ সব কোয়েস্ট প্রশ্নের উত্তর দিয়েছেন।</p>
+              <button class="btn" onclick="showQuest()">A. Back</button>
+            </div>
           </div>
         </div>
-      </div>
-    `;
+      `;
+    }
+  } catch (e) {
+    toast('পরের প্রশ্ন লোড করতে সমস্যা হয়েছে!');
   }
 };
 
 function renderBreakHintQuest(id, q) {
   let activeHint = window.hintArray[window.currentHintIndex] || "কোনো হিন্ট উপলব্ধ নেই";
-  let pointAward = Math.max(1, 10 - window.currentHintIndex);
+  let pointAward = parseInt(q.points) || 0;
+  let minusAward = parseInt(q.negative) || 0;
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="handleQuestExit()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Break Hint</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(id)}},'প্রশ্নের লিংক')">🔗 Link</button></div></header>
       <div class="main-content">
         <div class="card" style="border-top:4px solid var(--warning);">
           <h3 style="color:var(--warning)">Break the Hint Quest 🧠</h3>
+          ${q.question ? `<h4 style="margin:8px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h4>` : ''}
           <p style="margin:10px 0; font-size:14px; font-weight:bold; background:#fff3e0; padding:10px; border-radius:6px; color:#1a1a1a;">হিন্ট ${window.currentHintIndex + 1}: ${linkifyEsc(activeHint)}</p>
-          <p style="font-size:12px; color:var(--success); font-weight:bold; margin-bottom:10px;">💡 সঠিক উত্তর দিলে পাবে: +${pointAward} স্কোর</p>
+          <p style="font-size:12px; color:var(--success); font-weight:bold; margin-bottom:10px;">💡 সঠিক উত্তর: +${pointAward} স্কোর | ভুল হলে: -${minusAward} স্কোর</p>
           <input class="input" id="bhAns" placeholder="তোমার গেস করা উত্তরটি লেখো...">
           <button class="btn" onclick="submitBreakHintAnswer(${jsArg(id)}, $('bhAns').value)">এই হিন্টেই উত্তর দাও</button>
-          ${window.currentHintIndex < 9 && window.currentHintIndex < window.hintArray.length - 1 ? 
+          ${window.currentHintIndex < window.hintArray.length - 1 ? 
             `<button class="btn btn-secondary" style="margin-top:8px;" onclick="nextHintStep(${jsArg(id)})">পরের হিন্ট দেখবো (Skip Hint)</button>` : 
-            `<p style="color:var(--accent2); font-size:12px; font-weight:bold; margin-top:10px; text-align:center;">⚠️ এটিই শেষ হিন্ট! ব্যর্থ হলে -৫ পয়েন্ট কাটা যাবে।</p>
-             <button class="btn btn-danger" style="margin-top:8px;" onclick="failBreakHintFinal(${jsArg(id)})">আমি পারলাম না (Give Up -5)</button>`
+            `<p style="color:var(--accent2); font-size:12px; font-weight:bold; margin-top:10px; text-align:center;">⚠️ এটিই শেষ হিন্ট! ব্যর্থ হলে -${minusAward} পয়েন্ট কাটা যাবে।</p>
+             <button class="btn btn-danger" style="margin-top:8px;" onclick="failBreakHintFinal(${jsArg(id)})">আমি পারলাম না (Give Up -${minusAward})</button>`
           }
         </div>
       </div>
@@ -1816,19 +2118,20 @@ window.submitBreakHintAnswer = async function(id, ans) {
   const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
   if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
   const qSnap = await get(ref(db, 'quests/' + id)); const q = qSnap.val();
+  const posPts = parseInt(q.points) || 0;
+  const negPts = parseInt(q.negative) || 0;
   if(checkAnswerSmart(ans, q.answer)) {
-    let finalAwardScore = Math.max(1, 10 - window.currentHintIndex);
-    await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: finalAwardScore, time: Date.now() });
-    await update(ref(db, 'users/' + currentUser.serial), { score: (uCheckSnap.val().score || 0) + finalAwardScore });
+    await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: posPts, time: Date.now() });
+    await update(ref(db, 'users/' + currentUser.serial), { score: (uCheckSnap.val().score || 0) + posPts });
     playFeedbackSound(true);
-    renderQuestResultScreen(true, finalAwardScore, q, ans);
+    renderQuestResultScreen(true, posPts, q, ans);
   } else {
     playFeedbackSound(false);
-    const hasMoreHints = window.currentHintIndex < 9 && window.currentHintIndex < window.hintArray.length - 1;
+    const hasMoreHints = window.currentHintIndex < window.hintArray.length - 1;
     if (!hasMoreHints) {
-      await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: -5, time: Date.now() });
-      await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uCheckSnap.val().score || 0) - 5) });
-      renderQuestResultScreen(false, -5, q, ans);
+      await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: -negPts, time: Date.now() });
+      await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uCheckSnap.val().score || 0) - negPts) });
+      renderQuestResultScreen(false, -negPts, q, ans);
     } else {
       toast('❌ ভুল বা অমিল উত্তর! পরের হিন্ট নিয়ে চেষ্টা করো।');
     }
@@ -1839,10 +2142,11 @@ window.failBreakHintFinal = async function(id) {
   const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
   if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
   const qSnap = await get(ref(db, 'quests/' + id)); const q = qSnap.val();
-  await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Failed/GivenUp", score: -5, time: Date.now() });
-  await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uCheckSnap.val().score || 0) - 5) });
+  const negPts = parseInt(q.negative) || 0;
+  await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Failed/GivenUp", score: -negPts, time: Date.now() });
+  await update(ref(db, 'users/' + currentUser.serial), { score: Math.max(0, (uCheckSnap.val().score || 0) - negPts) });
   playFeedbackSound(false);
-  renderQuestResultScreen(false, -5, q, "Given Up");
+  renderQuestResultScreen(false, -negPts, q, "Given Up");
 };
 
 window.submitQuestAnswer = async function(id, ans){
@@ -1853,7 +2157,8 @@ window.submitQuestAnswer = async function(id, ans){
   let targetCorrectAns = q.answer || '';
   let isCorrect = (q.type === 'mcq') ? (ans.toLowerCase().trim() === targetCorrectAns.toLowerCase().trim()) : checkAnswerSmart(ans, targetCorrectAns);
   let minusPoints = q.negative ? parseInt(q.negative) : 0;
-  let score = isCorrect ? parseInt(q.points) : -minusPoints;
+  let plusPoints = q.points ? parseInt(q.points) : 0;
+  let score = isCorrect ? plusPoints : -minusPoints;
   await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: score, time: Date.now() });
   let newTotalScore = Math.max(0, (uCheckSnap.val().score || 0) + score);
   await update(ref(db, 'users/' + currentUser.serial), { score: newTotalScore });
@@ -1861,7 +2166,7 @@ window.submitQuestAnswer = async function(id, ans){
   renderQuestResultScreen(isCorrect, score, q, ans);
 };
 
-// ==================== SPECIAL ZONE (✒️) (REQ #3, #6) ====================
+// ==================== SPECIAL ZONE (✒️) ====================
 window.showSpecialZone = function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -2163,9 +2468,7 @@ window.postPollComment = async function(pid) {
   inp.value = '';
 };
 
-// ==================== PRACTICE GROUND (REQ #3, #4: 3 HOURS, #5: TRY AGAIN BEFORE COOLDOWN, #6: URL) ====================
-const PRACTICE_COOLDOWN_MS = 3 * 60 * 60 * 1000;
-
+// ==================== PRACTICE GROUND (REQ #4: NO TIME COOLDOWN) ====================
 function shufflePracticeQuestions(arr, avoidFirstQuestionText = null) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -2199,8 +2502,6 @@ window.showPracticeGround = async function() {
 
   const cfgSnap = await get(ref(db, 'practice_config'));
   const cfg = cfgSnap.exists() ? cfgSnap.val() : { entryFee: 0, posPoints: 2, negPoints: 0 };
-  const lastPractice = currentUser.lastPracticeAt || 0;
-  let remaining = (lastPractice + PRACTICE_COOLDOWN_MS) - Date.now();
   const feePaidAt = currentUser.practicePassPaidAt || 0;
   const hasPass = (Date.now() - feePaidAt) < (20 * 24 * 60 * 60 * 1000);
 
@@ -2212,29 +2513,15 @@ window.showPracticeGround = async function() {
           <h3>নিয়মাবলী</h3>
           <p style="font-size:12px;margin-top:6px;line-height:1.6;">
             • প্রতি সঠিক উত্তরে: <b>+${cfg.posPoints ?? 2}</b> স্কোর | ভুল উত্তরে: <b>-${cfg.negPoints ?? 0}</b> স্কোর<br>
-            • পুরো সেট শেষ হওয়ার পর কুলডাউনে যাওয়ার আগে জিজ্ঞাসা করা হবে <b>আরেকবার ট্রাই করবে কি না</b>; যতক্ষণ ট্রাই করবে করতে পারবে। শেষ হলে স্কোর দিয়ে দেওয়া হবে।<br>
-            • একবার প্র্যাকটিস শেষ করলে <b>০৩ ঘন্টা ০০ মিনিট ০০ সেকেন্ড (৩ ঘন্টা)</b> কুলডাউন থাকবে।<br>
+            • পুরো সেট শেষ হওয়ার পর আরেকবার ট্রাই করতে পারবেন অথবা শেষ করে স্কোর নিতে পারবেন।<br>
+            • কোনো সময়ের কুলডাউন নেই — যখন খুশি যতবার খুশি প্র্যাকটিস করুন!<br>
             • এন্ট্রি ফি: <b>${cfg.entryFee || 0}</b> স্কোর (একবার দিলে ২০ দিন ফ্রি)। ${hasPass ? '<span style="color:var(--success)">[২০ দিনের পাস সক্রিয়]</span>' : ''}
           </p>
-          ${remaining > 0 && !currentUser.isCO ? `<p style="color:var(--accent2);font-weight:bold;margin-top:8px;">⏳ পরবর্তী প্র্যাকটিসের জন্য বাকি: <span id="pracCooldownClock">${formatHMSBn(remaining)}</span></p>` : ''}
         </div>
         <div id="practiceSetsList">Loading Sets...</div>
       </div>
     </div>
   `;
-
-  if (remaining > 0 && !currentUser.isCO) {
-    trackInterval(setInterval(() => {
-      const rem = (lastPractice + PRACTICE_COOLDOWN_MS) - Date.now();
-      const el = $('pracCooldownClock');
-      if (!el) return;
-      if (rem <= 0) {
-        el.parentElement.innerHTML = '<span style="color:var(--success);">✅ এখন প্র্যাকটিস শুরু করতে পারবেন!</span>';
-      } else {
-        el.textContent = formatHMSBn(rem);
-      }
-    }, 1000));
-  }
 
   trackUnsub(onValue(ref(db, 'practice_sets'), snap => {
     const area = $('practiceSetsList');
@@ -2258,10 +2545,6 @@ window.showPracticeGround = async function() {
 window.startPracticeSession = async function(sid) {
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   const u = uSnap.val();
-  if (!u.isCO && u.lastPracticeAt && (Date.now() - u.lastPracticeAt) < PRACTICE_COOLDOWN_MS) {
-    const rem = (u.lastPracticeAt + PRACTICE_COOLDOWN_MS) - Date.now();
-    return toast(`অপেক্ষা করুন! বাকি সময়: ${formatHMSBn(rem)}`);
-  }
 
   const sSnap = await get(ref(db, 'practice_sets/' + sid));
   if (!sSnap.exists()) return toast('প্র্যাকটিস সেটটি পাওয়া যায়নি!');
@@ -2454,7 +2737,7 @@ function showPracticeRoundCompletePrompt() {
             <div style="font-weight:bold;color:var(--success);margin-top:4px;">সর্বমোট অর্জিত স্কোর (এখন পর্যন্ত): ${totalNet >= 0 ? '+' : ''}${totalNet}</div>
           </div>
           <h3 style="margin:10px 0;color:var(--accent);">তুমি কি আরেকবার ট্রাই করবে?</h3>
-          <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">যতক্ষণ ট্রাই করবে করতে পারবে। শেষ করার পর তোমার সম্পূর্ণ স্কোর দিয়ে ৩ ঘন্টার কুলডাউন শুরু হবে।</p>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:12px;">যতক্ষণ ট্রাই করবে করতে পারবে। শেষ করার পর তোমার সম্পূর্ণ স্কোর যোগ হবে।</p>
           <button class="btn btn-success btn-lg" onclick="retryPracticeAnotherRound()">🔄 হ্যাঁ, আরেকবার ট্রাই করবো</button>
           <button class="btn btn-danger" style="margin-top:10px;" onclick="finishPracticeSession()">🏁 না, শেষ করুন ও স্কোর নিন</button>
         </div>
@@ -2487,7 +2770,7 @@ window.confirmExitPractice = function() {
   if (answeredCount === 0) {
     showModal(`
       <h3>🚪 প্র্যাকটিস ফিল্ড থেকে বের হবেন?</h3>
-      <p style="font-size:13px;color:var(--muted);margin:10px 0;">আপনি এখনো কোনো প্রশ্নের উত্তর দেননি। বেরিয়ে গেলে কোনো স্কোর কাটা বা কুলডাউন হবে না।</p>
+      <p style="font-size:13px;color:var(--muted);margin:10px 0;">আপনি এখনো কোনো প্রশ্নের উত্তর দেননি। বেরিয়ে গেলে কোনো স্কোর কাটা হবে না।</p>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-danger" style="margin:0;" onclick="closeModal(); window.pracState=null; showPracticeGround()">হ্যাঁ, বেরিয়ে যান</button>
         <button class="btn btn-secondary" style="margin:0;" onclick="closeModal(); resumePracticeStep()">না, চালিয়ে যান</button>
@@ -2497,7 +2780,7 @@ window.confirmExitPractice = function() {
     showModal(`
       <h3>🚪 প্র্যাকটিস শেষ করে বেরিয়ে যাবেন?</h3>
       <p style="font-size:13px;margin:10px 0;">✅ সঠিক: <b>${st.correct}</b> | ❌ ভুল: <b>${st.wrong}</b> | ⏭️ স্কিপ: <b>${st.skipped}</b></p>
-      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">বেরিয়ে এলে আপনার অর্জিত স্কোর সেভ হবে এবং পরবর্তী প্র্যাকটিসের জন্য ৩ ঘন্টা অপেক্ষা করতে হবে।</p>
+      <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">বেরিয়ে এলে আপনার অর্জিত স্কোর সেভ হবে।</p>
       <div style="display:flex;gap:8px;">
         <button class="btn btn-success" style="margin:0;" onclick="closeModal(); finishPracticeSession()">হ্যাঁ, শেষ করুন</button>
         <button class="btn btn-secondary" style="margin:0;" onclick="closeModal(); resumePracticeStep()">না, চালিয়ে যান</button>
@@ -2522,7 +2805,7 @@ window.finishPracticeSession = async function() {
   const elapsedMs = Date.now() - (st.startedAt || Date.now());
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   const newScore = Math.max(0, (uSnap.val().score || 0) + netDelta);
-  await update(ref(db, 'users/' + currentUser.serial), { score: newScore, lastPracticeAt: Date.now() });
+  await update(ref(db, 'users/' + currentUser.serial), { score: newScore });
   playCustomSound(netDelta >= 0 ? 'victory' : 'point_cut');
   window.pracState = null;
 
@@ -2539,15 +2822,15 @@ window.finishPracticeSession = async function() {
           <p>❌ ভুল উত্তর: <b>${st.wrong}</b>টি</p>
           <p>⏭️ স্কিপ করা হয়েছে: <b>${st.skipped}</b>টি</p>
           <p style="margin-top:10px;color:var(--success);font-weight:bold;">অর্জিত স্কোর পরিবর্তন: ${netDelta >= 0 ? '+' : ''}${netDelta}</p>
-          <p style="font-size:11px;color:var(--muted);margin-top:6px;">পরবর্তী প্র্যাকটিস: ০৩ ঘন্টা ০০ মিনিট ০০ সেকেন্ড পর।</p>
           <button class="btn" style="margin-top:14px;" onclick="renderHome()">হোম স্ক্রিনে ফিরুন</button>
+          <button class="btn btn-success" style="margin-top:8px;" onclick="showPracticeGround()">আবার প্র্যাকটিস করুন</button>
         </div>
       </div>
     </div>
   `;
 };
 
-// ==================== BATTLE ARENA (REQ #3 & #6) ====================
+// ==================== BATTLE ARENA ====================
 window.showBattle = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -2803,7 +3086,7 @@ async function finalizeAndUploadMCQFightResults() {
   `;
 }
 
-// ==================== T/F BATTLE (REQ #3 & #6) ====================
+// ==================== T/F BATTLE ====================
 window.showTFBattleList = function(focusId = null) {
   clearScreenListeners();
   $('app').innerHTML = `
@@ -2951,7 +3234,7 @@ window.submitTFBattle = async function() {
   `;
 };
 
-// ==================== PAPER TEST (REQ #3 & #6) ====================
+// ==================== PAPER TEST (REQ #2: MCQ & VSAQ) ====================
 window.showPaperTestList = function(focusId = null) {
   clearScreenListeners();
   $('app').innerHTML = `
@@ -3025,17 +3308,22 @@ window.startPaperTest = async function(id) {
 
   let qHtml = '';
   (p.questions || []).forEach((q, idx) => {
-    let optsHtml = '';
-    (q.options || []).forEach((opt) => {
-      optsHtml += `<label style="display:block;padding:8px;margin-top:5px;border:1px solid var(--border);border-radius:6px;cursor:pointer;">
-        <input type="radio" name="ptQ_${idx}" value="${esc(opt.trim())}" onchange="window.paperAnswers[${idx}]=this.value"> ${linkifyEsc(opt.trim())}
-      </label>`;
-    });
+    const isVsaq = q.type === 'vsaq' || !(q.options && q.options.length);
+    let inputHtml = '';
+    if (isVsaq) {
+      inputHtml = `<input class="input" placeholder="VSAQ উত্তর লিখুন..." oninput="window.paperAnswers[${idx}]=this.value">`;
+    } else {
+      (q.options || []).forEach((opt) => {
+        inputHtml += `<label style="display:block;padding:8px;margin-top:5px;border:1px solid var(--border);border-radius:6px;cursor:pointer;">
+          <input type="radio" name="ptQ_${idx}" value="${esc(opt.trim())}" onchange="window.paperAnswers[${idx}]=this.value"> ${linkifyEsc(opt.trim())}
+        </label>`;
+      });
+    }
     qHtml += `
       <div class="card">
-        <div style="font-size:11px;color:var(--muted);">প্রশ্ন ${idx+1} | +${q.pos} / -${q.neg}</div>
+        <div style="font-size:11px;color:var(--muted);">প্রশ্ন ${idx+1} (${isVsaq ? 'VSAQ' : 'MCQ'}) | +${q.pos} / -${q.neg}</div>
         <h4 style="margin:6px 0;white-space:pre-wrap;">${linkifyEsc(q.question)}</h4>
-        ${optsHtml}
+        ${inputHtml}
       </div>
     `;
   });
@@ -3072,10 +3360,14 @@ window.submitPaperTest = async function(auto = false) {
   let reviewHtml = '';
 
   qs.forEach((q, idx) => {
-    const ans = window.paperAnswers[idx];
+    const ans = (window.paperAnswers[idx] || '').trim();
+    const isVsaq = q.type === 'vsaq' || !(q.options && q.options.length);
     let isOk = false;
     if (ans) {
-      if (ans.toLowerCase().trim() === (q.answer || '').toLowerCase().trim()) {
+      const matched = isVsaq
+        ? checkAnswerSmart(ans, q.answer)
+        : (ans.toLowerCase().trim() === (q.answer || '').toLowerCase().trim());
+      if (matched) {
         delta += parseInt(q.pos) || 0;
         right++;
         isOk = true;
@@ -3088,7 +3380,7 @@ window.submitPaperTest = async function(auto = false) {
     }
     reviewHtml += `
       <div class="card" style="border-left:4px solid ${isOk ? 'var(--success)' : 'var(--accent2)'};">
-        <div style="font-weight:600;">${idx+1}. ${linkifyEsc(q.question)}</div>
+        <div style="font-weight:600;">${idx+1}. (${isVsaq ? 'VSAQ' : 'MCQ'}) ${linkifyEsc(q.question)}</div>
         <div style="font-size:12px;margin-top:4px;">আপনার উত্তর: <b>${ans ? esc(ans) : 'উত্তর দেওয়া হয়নি'}</b> (${isOk ? '✅ সঠিক' : '❌ ভুল'})</div>
         ${!isOk ? `<div style="font-size:12px;color:var(--success);font-weight:bold;margin-top:4px;">✅ সঠিক উত্তর: ${linkifyEsc(q.answer)}</div>` : ''}
       </div>
@@ -3235,7 +3527,7 @@ window.deleteItemLive = function(dbNodePath, itemLabel) {
   }
 };
 
-// ==================== CONTACT CENTER (REQ #8: ENTER ADDS NEW LINE) ====================
+// ==================== CONTACT CENTER ====================
 window.showContact = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -3662,6 +3954,7 @@ window.confirmGroupDump = async function(groupId) {
   closeModal();
   toast('নির্বাচিত সদস্যদের গ্রুপ থেকে বের (Dump) করা হয়েছে!');
 };
+
 window.groupMembersModal = async function(groupId) {
   const gSnap = await get(ref(db, 'groups/' + groupId));
   const gData = gSnap.val();
@@ -3730,7 +4023,7 @@ window.sendGroupMsg = async function(groupId){
   autoResizeChatTextarea(el);
 };
 
-// ==================== CO CHAT (REQ #8: ENTER ADDS NEW LINE) ====================
+// ==================== CO CHAT ====================
 window.openCOChat = function(){
   clearScreenListeners();
   $('app').innerHTML = `
@@ -3766,7 +4059,7 @@ window.sendMsgToCO = async function(){
   autoResizeChatTextarea(el);
 };
 
-// ==================== V-I-P CHAT & TICKET SYSTEM (REQ #8) ====================
+// ==================== V-I-P CHAT & TICKET SYSTEM ====================
 window.openVIPChat = function() {
   if (!isUserVIP(currentUser)) return toast('শুধুমাত্র VIP মেম্বারদের জন্য!');
   clearScreenListeners();
@@ -3774,7 +4067,7 @@ window.openVIPChat = function() {
     <div class="screen active">
       <header>
         <div class="header-top">
-          <button onclick="showContact()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <button onclick="openVIPPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← VIP Panel</button>
           <span style="color:var(--vip);font-weight:bold;">👑 V-I-P Chat (30 Days)</span>
           <div style="display:flex;gap:4px;">
             <button class="btn btn-vip btn-sm" onclick="openVIPTicketModal()">🎫 Ticket (${currentUser.vipTickets||0})</button>
@@ -3903,7 +4196,7 @@ window.transferVIPTicket = async function() {
   toast(`${tgt.name}-কে ১টি VIP Ticket সফলভাবে ট্রান্সফার করা হয়েছে!`);
 };
 
-// ==================== CO PANEL (REQ #2: VIP CONTROL, #7: BASE64 PBQ, #10: VALUE) ====================
+// ==================== CO PANEL ====================
 window.showCOPanel = function(){
   if(!currentUser?.isCO) return toast('শুধুমাত্র সিওরাই এই প্যানেলে ঢুকতে পারবে!');
   clearScreenListeners();
@@ -3933,7 +4226,7 @@ window.showCOPanel = function(){
         </div>
 
         <div class="nav-grid">
-          <div class="nav-btn" onclick="coManageVIP()"><div class="icon">👑</div><div class="label">VIP Control</div></div>
+          <div class="nav-btn" onclick="coManageVIP()"><div class="icon">👑</div><div class="label">VIP Control & Tasks</div></div>
           <div class="nav-btn" onclick="coAddYourChoiceUp()"><div class="icon">🛒</div><div class="label">Add Your Choice Up</div></div>
           <div class="nav-btn" onclick="coAddQuest()"><div class="icon">📚</div><div class="label">Add Quest</div></div>
           <div class="nav-btn" onclick="coAddLiveBattle()"><div class="icon">⚔️</div><div class="label">Mega Battle</div></div>
@@ -3972,14 +4265,24 @@ window.showCOPanel = function(){
   loadCOSearchCache();
 };
 
-// ==================== CO: VIP CONTROL (REQ #2) ====================
+// ==================== CO: VIP CONTROL & VIP TASK BOARD (REQ #6, #9) ====================
 window.coManageVIP = function() {
   clearScreenListeners();
+  currentScreenName = "co_vip";
   $('app').innerHTML = `
     <div class="screen active">
-      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>👑 VIP Control Panel</span><span></span></div></header>
+      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>👑 VIP Control & Tasks</span><span></span></div></header>
       <div class="main-content">
         <div class="card" style="border-left:5px solid var(--vip);">
+          <h3 style="color:var(--vip);">📌 VIP Task Board (টাস্ক যোগ করুন)</h3>
+          <p style="font-size:11px;color:var(--muted);margin:4px 0;">এখানে যা যুক্ত করবেন তা সব VIP (এবং ভবিষ্যতে যারা নতুন VIP হবে) VIP Panel-এ দেখতে পাবে।</p>
+          <input class="input" id="vipTaskTitle" placeholder="টাস্কের শিরোনাম (Title)">
+          <textarea class="input" id="vipTaskDesc" rows="4" placeholder="VIP টাস্কের বিস্তারিত বিবরণ লিখুন..."></textarea>
+          <button class="btn btn-vip" onclick="saveVIPTaskCO()">📌 Publish VIP Task</button>
+          <div id="coVipTasksList" style="margin-top:12px;">লোড হচ্ছে...</div>
+        </div>
+
+        <div class="card" style="border-left:5px solid var(--accent);">
           <h3>সরাসরি VIP যুক্ত করুন / বাদ দিন</h3>
           <input class="input" id="vipFilterInput" placeholder="নাম বা সিরিয়াল নাম্বার দিয়ে খুঁজুন..." oninput="renderCOVIPList()">
         </div>
@@ -3988,10 +4291,53 @@ window.coManageVIP = function() {
       </div>
     </div>
   `;
+
+  trackUnsub(onValue(ref(db, 'vip_tasks'), snap => {
+    const box = $('coVipTasksList');
+    if (!box) return;
+    if (!snap.exists()) { box.innerHTML = '<small style="color:var(--muted);">কোনো VIP টাস্ক নেই।</small>'; return; }
+    let html = '<h4 style="font-size:13px;margin-bottom:6px;">📋 চলমান VIP টাস্কসমূহ:</h4>';
+    Object.entries(snap.val()).reverse().forEach(([tid, t]) => {
+      html += `
+        <div class="card" style="background:var(--bg);margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <b>⭐ ${esc(t.title || 'VIP Task')}</b>
+            <button class="btn btn-danger btn-sm" onclick="deleteVIPTaskCO(${jsArg(tid)})">Delete</button>
+          </div>
+          <p style="font-size:12px;margin-top:4px;white-space:pre-wrap;">${linkifyEsc(t.desc)}</p>
+        </div>
+      `;
+    });
+    box.innerHTML = html;
+  }));
+
   trackUnsub(onValue(ref(db, 'users'), snap => {
     window._coVipUsersCache = snap.exists() ? Object.values(snap.val()) : [];
     renderCOVIPList();
   }));
+};
+
+window.saveVIPTaskCO = async function() {
+  const title = $('vipTaskTitle').value.trim();
+  const desc = $('vipTaskDesc').value.trim();
+  if (!title || !desc) return toast('টাস্কের শিরোনাম ও বিবরণ দুটোই দিন!');
+  await push(ref(db, 'vip_tasks'), {
+    title,
+    desc,
+    authorName: currentUser.name,
+    createdAt: Date.now()
+  });
+  await set(ref(db, 'indicators/vip_panel'), { timestamp: Date.now() });
+  $('vipTaskTitle').value = '';
+  $('vipTaskDesc').value = '';
+  playCustomSound('purchase');
+  toast('📌 নতুন VIP টাস্ক বোর্ডে যুক্ত হয়েছে!');
+};
+
+window.deleteVIPTaskCO = function(tid) {
+  if (confirm('আপনি কি এই VIP টাস্কটি ডিলিট করতে চান?')) {
+    remove(ref(db, `vip_tasks/${tid}`)).then(() => toast('VIP টাস্ক ডিলিট হয়েছে!'));
+  }
 };
 
 window.renderCOVIPList = function() {
@@ -4040,6 +4386,12 @@ window.toggleUserVIP = async function(serial, makeVip) {
   await update(ref(db, 'users/' + serial), { isVIP: Boolean(makeVip) });
   playCustomSound(makeVip ? 'purchase' : 'alert');
   toast(makeVip ? '👑 ইউজারকে VIP করা হয়েছে!' : 'VIP স্ট্যাটাস সরানো হয়েছে!');
+  if (window.coUsersCache && window.coUsersCache[serial]) {
+    window.coUsersCache[serial].isVIP = Boolean(makeVip);
+  }
+  if (currentScreenName === 'co_member_detail') {
+    openCOMemberDetailPage(serial);
+  }
 };
 
 // ==================== CO: ADD YOUR CHOICE UP & REQUESTS ====================
@@ -4267,6 +4619,7 @@ window.runCOMemberSearch = function() {
 
 window.openCOMemberDetailPage = async function(serial) {
   clearScreenListeners();
+  currentScreenName = "co_member_detail";
   const snap = await get(ref(db, 'users/' + serial));
   if (!snap.exists()) return toast('মেম্বার পাওয়া যায়নি!');
   const u = snap.val();
@@ -4324,37 +4677,64 @@ function renderMemberActionControlsHTML(u) {
       }
       <button class="btn btn-vip" onclick="openCOValueModal(${jsArg(s)})">Value</button>
       <button class="btn btn-success" onclick="giveVIPTicketToUser(${jsArg(s)})">🎫 +1 VIP Ticket</button>
-      <button class="btn btn-warning" onclick="giveMagicCoinsCO(${jsArg(s)})">🪙 +Magic Coins</button>
+      <button class="btn btn-warning" onclick="giveMagicCoinsCO(${jsArg(s)},${jsArg(u.name)})">🪙 Magic Coins</button>
       <button class="btn btn-danger" onclick="executePermanentDeleteUser(${jsArg(s)},${jsArg(u.name)})">Delete Account</button>
     </div>
   `;
 }
 
-window.giveMagicCoinsCO = async function(serial) {
-  const amt = parseInt(prompt('কত Magic Coins দেবেন? (মাইনাস দিতে চাইলে - লিখুন)'));
-  if (!amt || isNaN(amt)) return;
+// ==================== CO: MANUAL MAGIC COINS INPUT (REQ #10) ====================
+window.giveMagicCoinsCO = async function(serial, name = '') {
   const snap = await get(ref(db, 'users/' + serial));
-  if (!snap.exists()) return;
+  if (!snap.exists()) return toast('ইউজার পাওয়া যায়নি!');
+  const u = snap.val();
+  showModal(`
+    <h3>🪙 Magic Coins প্রদান (${esc(name || u.name)})</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;">বর্তমান ব্যালেন্স: <b>🪙 ${u.magicCoins || 0}</b></p>
+    <label style="font-size:12px;font-weight:bold;display:block;margin-top:8px;">যতগুলো Magic Coin দিতে চান ম্যানুয়ালি সংখ্যা লিখুন (কমাতে চাইলে সামনে - দিন):</label>
+    <input class="input" id="manualMagicCoinInp" type="number" placeholder="যেমন: 150 বা -50">
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn btn-warning" style="margin:0;" onclick="confirmGiveMagicCoinsCO(${jsArg(serial)})">Apply Magic Coins</button>
+      <button class="btn btn-secondary" style="margin:0;" onclick="closeModal()">বাতিল</button>
+    </div>
+  `);
+};
+
+window.confirmGiveMagicCoinsCO = async function(serial) {
+  const raw = ($('manualMagicCoinInp')?.value || '').trim();
+  const amt = parseInt(raw, 10);
+  if (!raw || isNaN(amt) || amt === 0) return toast('সঠিক সংখ্যা লিখুন!');
+  const snap = await get(ref(db, 'users/' + serial));
+  if (!snap.exists()) return closeModal();
   const next = Math.max(0, (snap.val().magicCoins || 0) + amt);
   await update(ref(db, 'users/' + serial), { magicCoins: next, magicCoinsUpdatedAt: Date.now() });
-  if ($(`mc_${serial}`)) $(`mc_${serial}`).textContent = `🪙 ${next}`;
+  if ($(`mc_${serial}`)) $(`mc_${serial}`).textContent = currentScreenName === 'co_member_detail' ? `🪙 ${next}` : `${next}`;
   playCustomSound(amt > 0 ? 'purchase' : 'point_cut');
+  closeModal();
   toast(`Magic Coins আপডেট হয়েছে: ${next}`);
 };
 
-// ==================== CO MANAGE USERS (7 SORT FORMATS) ====================
-window.coManageUsers = async function(sortType){
+// ==================== CO MANAGE USERS — REALTIME VIP & 7 SORT (REQ #9) ====================
+window.coManageUsers = function(sortType){
   clearScreenListeners();
+  currentScreenName = "co_manage_users";
   if (sortType) coSortFormat = sortType;
-  const [usersSnap, coMsgSnap] = await Promise.all([
-    get(ref(db, 'users')),
-    get(ref(db, 'co_messages'))
-  ]);
 
-  const msgMap = coMsgSnap.exists() ? coMsgSnap.val() : {};
-  let users = [];
-  if (usersSnap.exists()) {
-    Object.entries(usersSnap.val()).forEach(([serial, u]) => {
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Manage Members</span><span></span></div></header>
+      <div class="main-content" id="coManageUsersBody"><div class="card">লোড হচ্ছে...</div></div>
+    </div>
+  `;
+
+  let usersMap = {};
+  let msgMap = {};
+
+  const renderLiveMembers = () => {
+    const body = $('coManageUsersBody');
+    if (!body) return;
+    let users = [];
+    Object.entries(usersMap).forEach(([serial, u]) => {
       if (serial === currentUser.serial) return;
       const msgs = msgMap[serial] ? Object.values(msgMap[serial]) : [];
       const userSentMsgs = msgs.filter(m => m.sender === serial);
@@ -4367,63 +4747,73 @@ window.coManageUsers = async function(sortType){
         lastMsgTime: lastMsg ? (lastMsg.time || 0) : 0
       });
     });
-  }
 
-  const tagWeight = { "CO": 4, "Plus-Member": 3, "Elder": 2, "Member": 1 };
-  users.sort((a, b) => {
-    if (a.hasMessagedCO !== b.hasMessagedCO) return a.hasMessagedCO ? -1 : 1;
-    if (a.hasMessagedCO && b.hasMessagedCO && a.lastMsgTime !== b.lastMsgTime) return b.lastMsgTime - a.lastMsgTime;
+    const tagWeight = { "CO": 4, "Plus-Member": 3, "Elder": 2, "Member": 1 };
+    users.sort((a, b) => {
+      if (a.hasMessagedCO !== b.hasMessagedCO) return a.hasMessagedCO ? -1 : 1;
+      if (a.hasMessagedCO && b.hasMessagedCO && a.lastMsgTime !== b.lastMsgTime) return b.lastMsgTime - a.lastMsgTime;
 
-    if (coSortFormat === 'score_desc') return (b.score || 0) - (a.score || 0);
-    if (coSortFormat === 'score_asc') return (a.score || 0) - (b.score || 0);
-    if (coSortFormat === 'name_az') return (a.name || '').localeCompare(b.name || '');
-    if (coSortFormat === 'active_desc') return (b.lastActive || 0) - (a.lastActive || 0);
-    if (coSortFormat === 'active_asc') return (a.lastActive || 0) - (b.lastActive || 0);
-    if (coSortFormat === 'tag') return (tagWeight[getUserTag(b)] || 1) - (tagWeight[getUserTag(a)] || 1);
-    if (coSortFormat === 'entry_desc') return (b.createdAt || 0) - (a.createdAt || 0);
-    return 0;
-  });
+      if (coSortFormat === 'score_desc') return (b.score || 0) - (a.score || 0);
+      if (coSortFormat === 'score_asc') return (a.score || 0) - (b.score || 0);
+      if (coSortFormat === 'name_az') return (a.name || '').localeCompare(b.name || '');
+      if (coSortFormat === 'active_desc') return (b.lastActive || 0) - (a.lastActive || 0);
+      if (coSortFormat === 'active_asc') return (a.lastActive || 0) - (b.lastActive || 0);
+      if (coSortFormat === 'tag') return (tagWeight[getUserTag(b)] || 1) - (tagWeight[getUserTag(a)] || 1);
+      if (coSortFormat === 'entry_desc') return (b.createdAt || 0) - (a.createdAt || 0);
+      return 0;
+    });
 
-  let html = `
-    <div class="card">
-      <h3>👥 All Members (${users.length})</h3>
-      <select class="input" onchange="coManageUsers(this.value)">
-        <option value="score_desc" ${coSortFormat==='score_desc'?'selected':''}>1. Score: বেশি থেকে কম</option>
-        <option value="score_asc" ${coSortFormat==='score_asc'?'selected':''}>2. Score: কম থেকে বেশি</option>
-        <option value="name_az" ${coSortFormat==='name_az'?'selected':''}>3. Name First Letter (A-Z)</option>
-        <option value="active_desc" ${coSortFormat==='active_desc'?'selected':''}>4. Last Active: সাম্প্রতিক থেকে পুরনো</option>
-        <option value="active_asc" ${coSortFormat==='active_asc'?'selected':''}>5. Last Active: পুরনো থেকে সাম্প্রতিক</option>
-        <option value="tag" ${coSortFormat==='tag'?'selected':''}>6. Tag (CO > Plus-Member > Elder > Member)</option>
-        <option value="entry_desc" ${coSortFormat==='entry_desc'?'selected':''}>7. Entry Date: নতুন থেকে পুরনো</option>
-      </select>
-    </div>
-  `;
-
-  users.forEach(u => {
-    const tag = getUserTag(u);
-    const relevantDate = (coSortFormat === 'active_desc' || coSortFormat === 'active_asc') ? fmtDate(u.lastActive) : fmtDate(u.createdAt);
-    html += `
-      <div class="card" style="border-left: 5px solid ${u.hasMessagedCO ? '#4caf50' : (u.isBlocked ? 'var(--accent2)' : 'var(--accent)')}">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div>
-            ${u.hasMessagedCO ? `<span class="green-dot-inline"></span>` : ''}
-            <strong>${esc(u.name)}</strong>
-            ${u.hasMessagedCO ? `<span class="status-tag" style="background:#4caf50;">Msg: ${u.coMsgCount}</span>` : ''}
-          </div>
-          <div>
-            <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span>
-            ${u.isVIP ? '<span class="status-tag vip">VIP</span>' : ''}
-          </div>
-        </div>
-        <div style="font-size:11px;color:var(--muted);margin:4px 0 8px 0;">
-          Serial: <span class="copyable">${esc(u.serial)}</span> | Date: ${relevantDate} | Score: <b id="scr_${esc(u.serial)}">${u.score || 0}</b> | 🪙 <b id="mc_${esc(u.serial)}">${u.magicCoins || 0}</b>
-        </div>
-        ${renderMemberActionControlsHTML(u)}
+    let html = `
+      <div class="card">
+        <h3>👥 All Members (${users.length})</h3>
+        <select class="input" onchange="coManageUsers(this.value)">
+          <option value="score_desc" ${coSortFormat==='score_desc'?'selected':''}>1. Score: বেশি থেকে কম</option>
+          <option value="score_asc" ${coSortFormat==='score_asc'?'selected':''}>2. Score: কম থেকে বেশি</option>
+          <option value="name_az" ${coSortFormat==='name_az'?'selected':''}>3. Name First Letter (A-Z)</option>
+          <option value="active_desc" ${coSortFormat==='active_desc'?'selected':''}>4. Last Active: সাম্প্রতিক থেকে পুরনো</option>
+          <option value="active_asc" ${coSortFormat==='active_asc'?'selected':''}>5. Last Active: পুরনো থেকে সাম্প্রতিক</option>
+          <option value="tag" ${coSortFormat==='tag'?'selected':''}>6. Tag (CO > Plus-Member > Elder > Member)</option>
+          <option value="entry_desc" ${coSortFormat==='entry_desc'?'selected':''}>7. Entry Date: নতুন থেকে পুরনো</option>
+        </select>
       </div>
     `;
-  });
 
-  $('app').innerHTML = `<div class="screen active"><header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Manage Members</span><span></span></div></header><div class="main-content">${html}</div></div>`;
+    users.forEach(u => {
+      const tag = getUserTag(u);
+      const relevantDate = (coSortFormat === 'active_desc' || coSortFormat === 'active_asc') ? fmtDate(u.lastActive) : fmtDate(u.createdAt);
+      html += `
+        <div class="card" style="border-left: 5px solid ${u.hasMessagedCO ? '#4caf50' : (u.isBlocked ? 'var(--accent2)' : 'var(--accent)')}">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              ${u.hasMessagedCO ? `<span class="green-dot-inline"></span>` : ''}
+              <strong>${esc(u.name)}</strong>
+              ${u.hasMessagedCO ? `<span class="status-tag" style="background:#4caf50;">Msg: ${u.coMsgCount}</span>` : ''}
+            </div>
+            <div>
+              <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span>
+              ${u.isVIP ? '<span class="status-tag vip">VIP</span>' : ''}
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin:4px 0 8px 0;">
+            Serial: <span class="copyable">${esc(u.serial)}</span> | Date: ${relevantDate} | Score: <b id="scr_${esc(u.serial)}">${u.score || 0}</b> | 🪙 <b id="mc_${esc(u.serial)}">${u.magicCoins || 0}</b>
+          </div>
+          ${renderMemberActionControlsHTML(u)}
+        </div>
+      `;
+    });
+    body.innerHTML = html;
+  };
+
+  trackUnsub(onValue(ref(db, 'users'), snap => {
+    usersMap = snap.exists() ? snap.val() : {};
+    window.coUsersCache = usersMap;
+    renderLiveMembers();
+  }));
+
+  trackUnsub(onValue(ref(db, 'co_messages'), snap => {
+    msgMap = snap.exists() ? snap.val() : {};
+    renderLiveMembers();
+  }));
 };
 
 window.alterUserScoreLive = async function(serial, amount, isSelfCO = false) {
@@ -4445,7 +4835,7 @@ window.alterUserScoreLive = async function(serial, amount, isSelfCO = false) {
 window.toggleBlockUser = async function(serial, shouldBlock) {
   await update(ref(db, 'users/' + serial), { isBlocked: shouldBlock });
   toast(shouldBlock ? 'ইউজারকে ব্লক করা হয়েছে!' : 'ইউজার আনব্লকড!');
-  if (currentScreenName === 'co_panel') showCOPanel(); else coManageUsers();
+  if (currentScreenName === 'co_member_detail') openCOMemberDetailPage(serial);
 };
 
 window.openPromoteDemoteModal = function(serial, name) {
@@ -4463,7 +4853,7 @@ window.setUserRank = async function(serial, newTag) {
   await update(ref(db, 'users/' + serial), { tag: newTag });
   closeModal();
   toast(`পদ পরিবর্তন করে "${newTag}" করা হয়েছে!`);
-  coManageUsers();
+  if (currentScreenName === 'co_member_detail') openCOMemberDetailPage(serial);
 };
 
 window.openCOValueModal = async function(serial) {
@@ -4502,91 +4892,307 @@ window.executePermanentDeleteUser = function(serial, name) {
         remove(ref(db, 'friends/' + serial));
         remove(ref(db, 'co_messages/' + serial));
         toast('অ্যাকাউন্টটি চিরতরে মুছে ফেলা হয়েছে!');
-        coManageUsers();
+        if (currentScreenName === 'co_member_detail') showCOPanel();
       });
     }
   }
 };
 
-// ==================== CO CREATION FORMS (REQ #7: BASE64 PBQ UNLIMITED) ====================
+// ==================== DYNAMIC CO ADD QUEST (REQ #1) ====================
 window.coAddQuest = function(){
   clearScreenListeners();
-  window.pendingPBQBase64 = '';
+  window.questBuilderState = {
+    type: 'mcq',
+    mcqFormat: 'box',
+    boxOptions: ['', ''],
+    correctIdx: -1,
+    pbqBase64: ''
+  };
   $('app').innerHTML = `
     <div class="screen active">
-      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Add New Quest</span><span></span></div></header>
+      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Add New Quest 📚</span><span></span></div></header>
       <div class="main-content">
-        <select class="input" id="qType" onchange="adjustQuestInputs()">
-          <option value="mcq">MCQ</option>
-          <option value="vsaq">VSAQ</option>
-          <option value="break_hint">Break Hint (১০টি হিন্ট)</option>
-          <option value="picture">PBQ (Picture Base64 / URL)</option>
-        </select>
-        <input class="input" id="qQ" placeholder="Question / Image URL (PBQ হলে নিচে ছবিও আপলোড করতে পারেন)">
-        <div id="pbqUploadContainer" style="display:none;margin-top:10px;padding:10px;border:1px dashed var(--accent);border-radius:8px;">
-          <label style="font-size:12px;font-weight:bold;color:var(--accent);display:block;">🖼️ PBQ ছবি আপলোড (Base64 — কোনো সাইজ লিমিট নেই):</label>
-          <input type="file" accept="image/*" class="input" id="pbqFileInput" onchange="handlePBQUpload(this)">
-          <div id="pbqPreviewBox" style="margin-top:8px;text-align:center;"></div>
+        <div class="card">
+          <h4>প্রশ্নের ধরন নির্বাচন করুন:</h4>
+          <div class="flex-actions" style="margin-top:8px;">
+            <button class="btn" id="qbTab_mcq" onclick="selectQuestBuilderType('mcq')">✹ MCQ</button>
+            <button class="btn btn-secondary" id="qbTab_vsaq" onclick="selectQuestBuilderType('vsaq')">✹ VSAQ</button>
+            <button class="btn btn-secondary" id="qbTab_break_hint" onclick="selectQuestBuilderType('break_hint')">✹ Break Hint</button>
+            <button class="btn btn-secondary" id="qbTab_picture" onclick="selectQuestBuilderType('picture')">✹ PBQ</button>
+            <button class="btn btn-secondary" id="qbTab_urlbq" onclick="selectQuestBuilderType('urlbq')">✹ URLBQ</button>
+          </div>
         </div>
-        <input class="input" id="qCoAns" placeholder="Correct Answer (সঠিক উত্তর)">
-        <input class="input" id="qOpt" placeholder="Options (MCQ এর জন্য সেমিকোলন ; দিয়ে আলাদা করুন)">
-        <div id="hintInputsContainer" style="display:none; margin-top:10px;">
-          <label style="font-size:12px; font-weight:bold; color:var(--warning);">১০টি হিন্ট ইনপুট দিন (পাইপ চিহ্ন | দিয়ে আলাদা করুন):</label>
-          <textarea class="input" id="qHints" rows="4" placeholder="হিন্ট১|হিন্ট২|হিন্ট৩..."></textarea>
-        </div>
-        <input class="input" id="qPoints" type="number" value="10" placeholder="প্লাস পয়েন্ট">
-        <input class="input" id="qNegative" type="number" value="0" placeholder="মাইনাস পয়েন্ট">
-        <button class="btn" onclick="saveQuest()">Publish Quest Live</button>
+        <div id="questBuilderFormArea"></div>
       </div>
     </div>
   `;
+  selectQuestBuilderType('mcq');
 };
 
-window.adjustQuestInputs = function() {
-  const val = $('qType').value;
-  $('hintInputsContainer').style.display = val === 'break_hint' ? 'block' : 'none';
-  $('pbqUploadContainer').style.display = val === 'picture' ? 'block' : 'none';
+window.selectQuestBuilderType = function(type) {
+  window.questBuilderState.type = type;
+  ['mcq', 'vsaq', 'break_hint', 'picture', 'urlbq'].forEach(t => {
+    const btn = $(`qbTab_${t}`);
+    if (btn) btn.className = 'btn ' + (t === type ? '' : 'btn-secondary');
+  });
+
+  const area = $('questBuilderFormArea');
+  if (!area) return;
+
+  if (type === 'mcq') {
+    area.innerHTML = `
+      <div class="card">
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <button class="btn" id="mcqFmtBtn_box" style="margin:0;" onclick="selectMCQFormat('box')">a. Box Format</button>
+          <button class="btn btn-secondary" id="mcqFmtBtn_single" style="margin:0;" onclick="selectMCQFormat('single')">b. Single Screen</button>
+        </div>
+        <div id="mcqFormatBody"></div>
+      </div>
+    `;
+    selectMCQFormat(window.questBuilderState.mcqFormat || 'box');
+  } else if (type === 'vsaq') {
+    area.innerHTML = `
+      <div class="card">
+        <h3>✹ VSAQ (৪টি বক্স)</h3>
+        <input class="input" id="qbVsaqQ" placeholder="১. প্রশ্ন">
+        <input class="input" id="qbVsaqA" placeholder="২. উত্তর">
+        <input class="input" id="qbPos" type="number" value="10" placeholder="৩. পজেটিভ মার্কিং">
+        <input class="input" id="qbNeg" type="number" value="0" placeholder="৪. নেগেটিভ মার্কিং">
+        <button class="btn btn-success" onclick="saveDynamicQuest()">Publish VSAQ Quest</button>
+      </div>
+    `;
+  } else if (type === 'break_hint') {
+    area.innerHTML = `
+      <div class="card">
+        <h3>✹ Break Hint (৫টি বক্স)</h3>
+        <input class="input" id="qbBhQ" placeholder="১. প্রশ্ন">
+        <textarea class="input" id="qbBhHints" rows="4" placeholder="২. হিন্ট (প্রতিটি হিন্ট '|' চিহ্ন দিয়ে আলাদা করুন, যেমন: হিন্ট১|হিন্ট২|হিন্ট৩)"></textarea>
+        <input class="input" id="qbBhA" placeholder="৩. উত্তর">
+        <input class="input" id="qbPos" type="number" value="10" placeholder="৪. পজেটিভ মার্কিং">
+        <input class="input" id="qbNeg" type="number" value="0" placeholder="৫. নেগেটিভ মার্ক">
+        <button class="btn btn-warning" onclick="saveDynamicQuest()">Publish Break Hint Quest</button>
+      </div>
+    `;
+  } else if (type === 'picture') {
+    window.questBuilderState.pbqBase64 = '';
+    area.innerHTML = `
+      <div class="card">
+        <h3>✹ PBQ (৫টি ঘর — গ্যালারি ছবি Base64, সর্বোচ্চ 800 MB)</h3>
+        <label style="font-size:12px;font-weight:bold;color:var(--accent);display:block;margin-top:6px;">১. Add pic (ডিভাইসের গ্যালারি থেকে ছবি দিন):</label>
+        <input type="file" accept="image/*" class="input" id="pbqFileInput" onchange="handlePBQUpload(this)">
+        <div id="pbqPreviewBox" style="margin-top:8px;text-align:center;"></div>
+        <input class="input" id="qbPbqQ" placeholder="২. প্রশ্ন">
+        <input class="input" id="qbPbqA" placeholder="৩. উত্তর">
+        <input class="input" id="qbPos" type="number" value="10" placeholder="৪. পজেটিভ">
+        <input class="input" id="qbNeg" type="number" value="0" placeholder="৫. নেগেটিভ">
+        <button class="btn btn-success" onclick="saveDynamicQuest()">Publish PBQ Quest</button>
+      </div>
+    `;
+  } else if (type === 'urlbq') {
+    area.innerHTML = `
+      <div class="card">
+        <h3>✹ URLBQ (৫টি ঘর — ক্লিকেবল এক্সটার্নাল লিংক)</h3>
+        <input class="input" id="qbUrlLink" placeholder="১. Add URL (যেমন: https://example.com)">
+        <input class="input" id="qbUrlQ" placeholder="২. প্রশ্ন">
+        <input class="input" id="qbUrlA" placeholder="৩. উত্তর">
+        <input class="input" id="qbPos" type="number" value="10" placeholder="৪. পজেটিভ">
+        <input class="input" id="qbNeg" type="number" value="0" placeholder="৫. নেগেটিভ">
+        <button class="btn" onclick="saveDynamicQuest()">Publish URLBQ Quest</button>
+      </div>
+    `;
+  }
+};
+
+window.selectMCQFormat = function(fmt) {
+  window.questBuilderState.mcqFormat = fmt;
+  if ($('mcqFmtBtn_box')) $('mcqFmtBtn_box').className = 'btn ' + (fmt === 'box' ? '' : 'btn-secondary');
+  if ($('mcqFmtBtn_single')) $('mcqFmtBtn_single').className = 'btn ' + (fmt === 'single' ? '' : 'btn-secondary');
+
+  const body = $('mcqFormatBody');
+  if (!body) return;
+
+  if (fmt === 'box') {
+    const opts = window.questBuilderState.boxOptions || ['', ''];
+    const cIdx = window.questBuilderState.correctIdx;
+    let optsHtml = opts.map((val, i) => `
+      <div class="mcq-opt-row ${cIdx === i ? 'is-correct' : ''}" id="mcqBoxRow_${i}">
+        <input class="input" id="mcqBoxOpt_${i}" value="${esc(val)}" placeholder="অপশন ${i + 1}" oninput="syncBoxMCQOption(${i}, this.value)">
+        <button type="button" class="mcq-ans-pill ${cIdx === i ? 'active' : ''}" onclick="selectBoxMCQCorrect(${i})">${cIdx === i ? '✔ সঠিক' : 'সঠিক?'}</button>
+      </div>
+    `).join('');
+
+    body.innerHTML = `
+      <label style="font-size:12px;font-weight:bold;">প্রশ্ন:</label>
+      <input class="input" id="mcqBoxQ" placeholder="এখানে প্রশ্ন টাইপ করুন..." value="${esc(window.questBuilderState.boxQ || '')}" oninput="window.questBuilderState.boxQ=this.value">
+      <div style="margin-top:10px;font-size:12px;font-weight:bold;">অপশনসমূহ:</div>
+      <div id="mcqBoxOptionsWrap">${optsHtml}</div>
+      <button type="button" class="btn btn-warning btn-sm" style="margin-top:8px;" onclick="addBoxMCQOption()">+ Add options</button>
+      <div style="margin-top:12px;padding:10px;background:var(--bg);border-radius:8px;">
+        <div style="font-size:12px;font-weight:bold;margin-bottom:6px;">✅ সঠিক উত্তর নির্বাচন করতে নিচের অপশনে ক্লিক করুন:</div>
+        <div id="mcqBoxPillsWrap" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+      <input class="input" id="qbPos" type="number" value="10" placeholder="পজেটিভ মার্কিং">
+      <input class="input" id="qbNeg" type="number" value="0" placeholder="নেগেটিভ মার্কিং">
+      <button class="btn btn-success" onclick="saveDynamicQuest()">Publish MCQ Quest</button>
+    `;
+    refreshBoxMCQAnswerPills();
+  } else {
+    body.innerHTML = `
+      <p style="font-size:11px;color:var(--muted);margin-bottom:6px;line-height:1.5;">
+        নিচের ফরম্যাটে নতুন লাইন করে লিখুন (কমার আগে দেওয়া লেটার দেখে সিস্টেম চিনে নেবে):<br>
+        <code>Q, প্রশ্ন</code><br>
+        <code>O1, প্রথম অপশন</code><br>
+        <code>O2, দ্বিতীয় অপশন</code><br>
+        <code>O3, তৃতীয় অপশন</code><br>
+        <code>A, উত্তর</code>
+      </p>
+      <textarea class="input" id="mcqSingleRaw" rows="8" style="font-family:monospace;font-size:13px;" placeholder="Q, ভারতের রাজধানী কী?\nO1, কলকাতা\nO2, নতুন দিল্লি\nO3, মুম্বাই\nA, নতুন দিল্লি"></textarea>
+      <input class="input" id="qbPos" type="number" value="10" placeholder="পজেটিভ মার্কিং">
+      <input class="input" id="qbNeg" type="number" value="0" placeholder="নেগেটিভ মার্কিং">
+      <button class="btn btn-success" onclick="saveDynamicQuest()">Publish Single-Screen MCQ</button>
+    `;
+  }
+};
+
+window.syncBoxMCQOption = function(idx, val) {
+  window.questBuilderState.boxOptions[idx] = val;
+  refreshBoxMCQAnswerPills();
+};
+
+window.addBoxMCQOption = function() {
+  window.questBuilderState.boxOptions.push('');
+  selectMCQFormat('box');
+};
+
+window.selectBoxMCQCorrect = function(idx) {
+  window.questBuilderState.correctIdx = idx;
+  (window.questBuilderState.boxOptions || []).forEach((_, i) => {
+    const row = $(`mcqBoxRow_${i}`);
+    if (row) {
+      row.className = 'mcq-opt-row' + (i === idx ? ' is-correct' : '');
+      const pill = row.querySelector('.mcq-ans-pill');
+      if (pill) {
+        pill.className = 'mcq-ans-pill' + (i === idx ? ' active' : '');
+        pill.textContent = i === idx ? '✔ সঠিক' : 'সঠিক?';
+      }
+    }
+  });
+  refreshBoxMCQAnswerPills();
+};
+
+window.refreshBoxMCQAnswerPills = function() {
+  const wrap = $('mcqBoxPillsWrap');
+  if (!wrap) return;
+  const opts = window.questBuilderState.boxOptions || [];
+  const cIdx = window.questBuilderState.correctIdx;
+  wrap.innerHTML = opts.map((val, i) => {
+    const label = val.trim() || `অপশন ${i + 1}`;
+    return `<button type="button" class="mcq-ans-pill ${cIdx === i ? 'active' : ''}" onclick="selectBoxMCQCorrect(${i})">${cIdx === i ? '✔ ' : ''}${esc(label)}</button>`;
+  }).join('');
 };
 
 window.handlePBQUpload = function(input) {
   const file = input.files && input.files[0];
   if (!file) return;
+  const maxBytes = 800 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    playCustomSound('alert');
+    return toast('ছবির সাইজ সর্বোচ্চ ৮০০ MB-এর মধ্যে হতে হবে!');
+  }
   const reader = new FileReader();
   reader.onload = function(e) {
-    window.pendingPBQBase64 = e.target.result;
+    window.questBuilderState.pbqBase64 = e.target.result;
     if ($('pbqPreviewBox')) {
-      $('pbqPreviewBox').innerHTML = `<img src="${esc(window.pendingPBQBase64)}" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:11px;color:var(--success);margin-top:4px;">✅ Base64 ছবি প্রস্তুত (${Math.round(file.size / 1024)} KB)</div>`;
+      const sizeText = file.size >= 1024 * 1024
+        ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+        : `${Math.round(file.size / 1024)} KB`;
+      $('pbqPreviewBox').innerHTML = `<img src="${esc(e.target.result)}" style="max-width:100%;max-height:220px;border-radius:8px;border:1px solid var(--border);"><div style="font-size:11px;color:var(--success);margin-top:4px;">✅ Base64 ছবি প্রস্তুত (${sizeText})</div>`;
     }
     toast('PBQ ছবি সফলভাবে লোড হয়েছে!');
   };
   reader.readAsDataURL(file);
 };
 
-window.saveQuest = async function(){
-  const type = $('qType').value;
-  let question = $('qQ').value.trim();
-  const answer = $('qCoAns').value.trim();
-  const options = $('qOpt').value.split(';').map(s=>s.trim()).filter(Boolean);
-  const points = parseInt($('qPoints').value) || 0;
-  const negative = parseInt($('qNegative').value) || 0;
-  const hints = $('qHints') ? $('qHints').value.trim() : "";
-  const imageData = (type === 'picture' && window.pendingPBQBase64) ? window.pendingPBQBase64 : '';
+window.saveDynamicQuest = async function() {
+  const st = window.questBuilderState;
+  const type = st.type;
+  const points = parseInt($('qbPos')?.value) || 0;
+  const negative = parseInt($('qbNeg')?.value) || 0;
+  let payload = null;
 
-  if (type === 'picture' && !question && !imageData) {
-    return toast('PBQ এর জন্য ডিভাইস থেকে ছবি আপলোড করুন অথবা ছবির URL দিন!');
+  if (type === 'mcq') {
+    if (st.mcqFormat === 'box') {
+      const question = ($('mcqBoxQ')?.value || '').trim();
+      const rawOpts = (st.boxOptions || []).map(s => s.trim());
+      const options = rawOpts.filter(Boolean);
+      const selectedVal = st.correctIdx >= 0 ? (rawOpts[st.correctIdx] || '').trim() : '';
+      if (!question || options.length < 2 || !selectedVal) {
+        return toast('প্রশ্ন, কমপক্ষে ২টি অপশন এবং একটি সঠিক উত্তর সিলেক্ট করুন!');
+      }
+      payload = { type: 'mcq', question, options, answer: selectedVal, points, negative, createdAt: Date.now() };
+    } else {
+      const raw = ($('mcqSingleRaw')?.value || '').trim();
+      if (!raw) return toast('প্রশ্ন ও অপশন ফরম্যাট লিখুন!');
+      let question = '';
+      let optEntries = [];
+      let rawAns = '';
+      raw.split('\n').forEach(line => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        const commaIdx = trimmed.indexOf(',');
+        if (commaIdx === -1) return;
+        const key = trimmed.slice(0, commaIdx).trim().toUpperCase();
+        const val = trimmed.slice(commaIdx + 1).trim();
+        if (key === 'Q') question = val;
+        else if (/^O\d+$/i.test(key) && val) optEntries.push({ key, val });
+        else if (key === 'A') rawAns = val;
+      });
+      const options = optEntries.map(o => o.val);
+      let answer = rawAns;
+      if (rawAns && !options.some(o => o.toLowerCase() === rawAns.toLowerCase())) {
+        const byKey = optEntries.find(o => o.key === rawAns.toUpperCase());
+        if (byKey) answer = byKey.val;
+      }
+      if (!question || options.length < 2 || !answer) {
+        return toast('Q, O1, O2... এবং A ফরম্যাট সঠিকভাবে পূরণ করুন!');
+      }
+      payload = { type: 'mcq', question, options, answer, points, negative, createdAt: Date.now() };
+    }
+  } else if (type === 'vsaq') {
+    const question = ($('qbVsaqQ')?.value || '').trim();
+    const answer = ($('qbVsaqA')?.value || '').trim();
+    if (!question || !answer) return toast('প্রশ্ন ও উত্তর দুটোই দিন!');
+    payload = { type: 'vsaq', question, answer, options: [], points, negative, createdAt: Date.now() };
+  } else if (type === 'break_hint') {
+    const question = ($('qbBhQ')?.value || '').trim();
+    const hints = ($('qbBhHints')?.value || '').trim();
+    const answer = ($('qbBhA')?.value || '').trim();
+    if (!question || !hints || !answer) return toast('প্রশ্ন, হিন্ট ও উত্তর সব পূরণ করুন!');
+    payload = { type: 'break_hint', question, hints, answer, options: [], points, negative, createdAt: Date.now() };
+  } else if (type === 'picture') {
+    const imageData = st.pbqBase64 || '';
+    const question = ($('qbPbqQ')?.value || '').trim();
+    const answer = ($('qbPbqA')?.value || '').trim();
+    if (!imageData || !question || !answer) return toast('ছবি, প্রশ্ন ও উত্তর সব পূরণ করুন!');
+    payload = { type: 'picture', imageData, question, answer, options: [], points, negative, createdAt: Date.now() };
+  } else if (type === 'urlbq') {
+    const url = ($('qbUrlLink')?.value || '').trim();
+    const question = ($('qbUrlQ')?.value || '').trim();
+    const answer = ($('qbUrlA')?.value || '').trim();
+    if (!url || !question || !answer) return toast('URL, প্রশ্ন ও উত্তর সব পূরণ করুন!');
+    payload = { type: 'urlbq', url: normalizeUrlHref(url), question, answer, options: [], points, negative, createdAt: Date.now() };
   }
-  if (type === 'picture' && !question && imageData) {
-    question = 'Picture Question';
+
+  try {
+    await push(ref(db, 'quests'), payload);
+    await set(ref(db, 'indicators/quests'), { timestamp: Date.now() });
+    handlePushNotification("New Quest Added", payload.question);
+    playCustomSound('point_gain');
+    toast('নতুন কোয়েস্ট প্রশ্ন লাইভ এড হয়েছে!');
+    showCOPanel();
+  } catch (e) {
+    toast('ফায়ারবেসে সেভ করতে সমস্যা হয়েছে (ছবিটি খুব বড় হলে ছোট সাইজ ব্যবহার করুন)!');
   }
-  if(!question || !answer) return toast('প্রশ্ন ও সঠিক উত্তর দেওয়া আবশ্যিক!');
-
-  const payload = { type, question, answer, options, points, negative, hints, createdAt: Date.now() };
-  if (imageData) payload.imageData = imageData;
-
-  await push(ref(db, 'quests'), payload);
-  await set(ref(db, 'indicators/quests'), { timestamp: Date.now() });
-  handlePushNotification("New Quest Added", question);
-  toast('নতুন কুইজ প্রশ্ন লাইভ এড হয়েছে!'); showCOPanel();
 };
 
 window.coAddLiveBattle = function() {
@@ -4687,6 +5293,7 @@ window.publishTFBattle = async function() {
   } catch (e) { alert('❌ ফরম্যাট সঠিক নয়!'); }
 };
 
+// ==================== CO PAPER TEST (REQ #2: MCQ & VSAQ FORMATS) ====================
 window.coAddPaperTest = function() {
   clearScreenListeners();
   $('app').innerHTML = `
@@ -4700,8 +5307,12 @@ window.coAddPaperTest = function() {
           ${hmsInputGroupHTML('ptLiveDur', 24, 0, 0)}
           <label style="font-size:12px;font-weight:bold;margin-top:10px;display:block;">৩. পরীক্ষার সময়সীমা (ঘন্টা : মিনিট : সেকেন্ড):</label>
           ${hmsInputGroupHTML('ptExamDur', 0, 15, 0)}
-          <p style="font-size:11px;color:var(--muted);margin-top:10px;">৪. ফরম্যাট: প্রশ্ন | অপশন১; অপশন২; ... | উত্তর | পজেটিভ | নেগেটিভ</p>
-          <textarea class="input" id="ptRawBox" rows="8" placeholder="বাংলাদেশের রাজধানী? | ঢাকা; চট্টগ্রাম; খুলনা | ঢাকা | 5 | 1"></textarea>
+          <p style="font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5;">
+            ৪. নিচের দুটো ফরম্যাটে MCQ ও VSAQ দিতে পারবেন:<br>
+            <code>MCQ | প্রশ্ন | অপশন ১; অপশন ২; ...; অপশন x | উত্তর | পজেটিভ মার্কিং | নেগেটিভ মার্ক</code><br>
+            <code>VSAQ | প্রশ্ন | উত্তর | পজেটিভ মার্কিং | নেগেটিভ মার্কিং |</code>
+          </p>
+          <textarea class="input" id="ptRawBox" rows="8" placeholder="MCQ | বাংলাদেশের রাজধানী? | ঢাকা; চট্টগ্রাম; খুলনা | ঢাকা | 5 | 1&#10;VSAQ | সূর্য কোন দিকে ওঠে? | পূর্ব | 5 | 1 |"></textarea>
           <button class="btn" onclick="publishPaperTest()">Publish Paper Test</button>
         </div>
       </div>
@@ -4719,14 +5330,39 @@ window.publishPaperTest = async function() {
     let qs = [];
     raw.split('\n').forEach(l => {
       if (!l.trim()) return;
-      const p = l.split('|');
-      qs.push({
-        question: p[0].trim(),
-        options: p[1].split(';').map(s=>s.trim()).filter(Boolean),
-        answer: p[2].trim(),
-        pos: parseInt(p[3])||5,
-        neg: parseInt(p[4])||0
-      });
+      const p = l.split('|').map(s => s.trim());
+      if (p.length > 1 && p[p.length - 1] === '') p.pop();
+      const first = (p[0] || '').toUpperCase();
+      if (first === 'MCQ') {
+        if (!p[1] || !p[2] || !p[3]) throw new Error();
+        qs.push({
+          type: 'mcq',
+          question: p[1],
+          options: p[2].split(';').map(s=>s.trim()).filter(Boolean),
+          answer: p[3],
+          pos: parseInt(p[4])||5,
+          neg: parseInt(p[5])||0
+        });
+      } else if (first === 'VSAQ') {
+        if (!p[1] || !p[2]) throw new Error();
+        qs.push({
+          type: 'vsaq',
+          question: p[1],
+          options: [],
+          answer: p[2],
+          pos: parseInt(p[3])||5,
+          neg: parseInt(p[4])||0
+        });
+      } else {
+        qs.push({
+          type: 'mcq',
+          question: p[0],
+          options: p[1].split(';').map(s=>s.trim()).filter(Boolean),
+          answer: p[2],
+          pos: parseInt(p[3])||5,
+          neg: parseInt(p[4])||0
+        });
+      }
     });
     if (!qs.length) throw new Error();
     await push(ref(db, 'paper_tests'), {
@@ -4739,7 +5375,7 @@ window.publishPaperTest = async function() {
     await set(ref(db, 'indicators/live_battles'), { timestamp: Date.now() });
     toast('Paper Test লাইভ হয়েছে!');
     showCOPanel();
-  } catch (e) { alert('❌ ফরম্যাট সঠিক নয়!'); }
+  } catch (e) { alert('❌ ফরম্যাট সঠিক নয়! MCQ বা VSAQ ফরম্যাট মিলিয়ে নিন।'); }
 };
 
 window.coAddSpecialZone = function() {
@@ -4825,7 +5461,7 @@ window.coManagePractice = async function() {
       <div class="main-content">
         <div class="card" style="border-color:var(--success);">
           <h3>⚙️ নিয়ম ও পয়েন্ট সেটিংস</h3>
-          <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">কুলডাউন সময়: প্রতি ৩ ঘন্টা (03:00:00) পরপর।</p>
+          <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">কোনো সময়ের কুলডাউন নেই — আনলিমিটেড প্র্যাকটিস সক্রিয়।</p>
           <label style="font-size:12px;">এন্ট্রি ফি (০ দিলে ফ্রি, একবার দিলে ২০ দিন ফ্রি):</label>
           <input class="input" id="prFee" type="number" value="${cfg.entryFee ?? 0}">
           <label style="font-size:12px;margin-top:6px;display:block;">সঠিক উত্তরে যোগ পয়েন্ট (ডিফল্ট ২):</label>
@@ -4907,6 +5543,7 @@ window.saveSharedLink = async function() {
   showCOPanel();
 };
 
+// ==================== CO NOTICE BOARD (REQ #7: MULTI-NOTICE + MANUAL DELETE) ====================
 window.coAddContent = function(){
   clearScreenListeners();
   $('app').innerHTML = `
@@ -4914,11 +5551,18 @@ window.coAddContent = function(){
       <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Notice & Literature</span><span></span></div></header>
       <div class="main-content">
         <div class="card" style="border-color:var(--warning)">
-          <h3>📌 Update Notice Board</h3>
+          <h3>📌 Add Notice (একাধিক নোটিশ যোগ করা যাবে)</h3>
           <textarea class="input" id="boardNoticeT" rows="4" placeholder="নোটিশ বোর্ডের লেখা..."></textarea>
+          <label style="font-size:11px;color:var(--muted);margin-top:6px;display:block;">শেষ তারিখ (অপশনাল — ফাঁকা রাখলে ম্যানুয়ালি ডিলিট না করা পর্যন্ত থাকবে):</label>
           <input class="input" id="boardNoticeD" type="date">
           <button class="btn btn-warning" onclick="saveBoardNotice()">Publish to Notice Board</button>
         </div>
+
+        <div class="card" style="border-left:5px solid var(--warning);">
+          <h3>📋 বর্তমান নোটিশ বোর্ডের নোটিশসমূহ (Manual Delete)</h3>
+          <div id="coExistingNoticesList" style="margin-top:8px;">লোড হচ্ছে...</div>
+        </div>
+
         <div class="card" style="margin-top:15px;">
           <h3>📖 Add Literature (৯১ দিন পর ডিলিট হবে)</h3>
           <input class="input" id="cTitle" placeholder="শিরোনাম">
@@ -4928,17 +5572,66 @@ window.coAddContent = function(){
       </div>
     </div>
   `;
+
+  let legacyN = null;
+  let multiN = {};
+
+  const renderCONotices = () => {
+    const area = $('coExistingNoticesList');
+    if (!area) return;
+    let html = '';
+    if (legacyN && legacyN.text) {
+      html += `
+        <div class="card" style="background:var(--bg);margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <small style="color:var(--warning);font-weight:bold;">📌 Legacy Notice ${legacyN.lastDate ? '(Exp: ' + esc(legacyN.lastDate) + ')' : ''}</small>
+            <button class="btn btn-danger btn-sm" onclick="deleteNoticeItem('notice_board')">🗑️ Delete</button>
+          </div>
+          <p style="margin-top:6px;font-size:13px;white-space:pre-wrap;">${linkifyEsc(legacyN.text)}</p>
+        </div>
+      `;
+    }
+    const entries = Object.entries(multiN).reverse();
+    entries.forEach(([nid, n]) => {
+      html += `
+        <div class="card" style="background:var(--bg);margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <small style="color:var(--warning);font-weight:bold;">📌 ${fmtDate(n.createdAt)} ${n.lastDate ? '• Exp: ' + esc(n.lastDate) : ''}</small>
+            <button class="btn btn-danger btn-sm" onclick="deleteNoticeItem(${jsArg('notice_board_items/' + nid)})">🗑️ Delete</button>
+          </div>
+          <p style="margin-top:6px;font-size:13px;white-space:pre-wrap;">${linkifyEsc(n.text)}</p>
+        </div>
+      `;
+    });
+    area.innerHTML = html || '<small style="color:var(--muted);">নোটিশ বোর্ডে কোনো নোটিশ নেই।</small>';
+  };
+
+  trackUnsub(onValue(ref(db, 'notice_board'), snap => {
+    legacyN = snap.exists() ? snap.val() : null;
+    renderCONotices();
+  }));
+  trackUnsub(onValue(ref(db, 'notice_board_items'), snap => {
+    multiN = snap.exists() ? snap.val() : {};
+    renderCONotices();
+  }));
 };
 
 window.saveBoardNotice = async function() {
   const text = $('boardNoticeT').value.trim();
-  const lastDate = $('boardNoticeD').value;
-  if(!text || !lastDate) return toast('নোটিশ এবং লাস্ট ডেট দুটোই দাও!');
-  await set(ref(db, 'notice_board'), { text, lastDate, createdAt: Date.now() });
+  const lastDate = $('boardNoticeD').value || '';
+  if(!text) return toast('নোটিশের লেখা দিন!');
+  await push(ref(db, 'notice_board_items'), { text, lastDate, createdAt: Date.now() });
   await set(ref(db, 'indicators/notice_board'), { timestamp: Date.now() });
   handlePushNotification("Notice Board Update", text);
-  toast('নোটিশ বোর্ড আপডেট হয়েছে!');
-  showCOPanel();
+  $('boardNoticeT').value = '';
+  $('boardNoticeD').value = '';
+  toast('নতুন নোটিশটি নোটিশ বোর্ডে যোগ হয়েছে!');
+};
+
+window.deleteNoticeItem = function(path) {
+  if (confirm('আপনি কি এই নোটিশটি ম্যানুয়ালি মুছে ফেলতে চান?')) {
+    remove(ref(db, path)).then(() => toast('নোটিশটি ডিলিট করা হয়েছে!'));
+  }
 };
 
 window.saveCOLiterature = async function(){
