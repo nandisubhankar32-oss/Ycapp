@@ -1864,7 +1864,7 @@ window.openVIPLuckySpin = async function() {
     const area = $('spinLogsList');
     if (!area) return;
     if (!snap.exists()) { area.innerHTML = '<small style="color:var(--muted);">No spins yet.</small>'; return; }
-    const entries = Object.values(snap.val()).reverse().slice(0, 15);
+    const entries = Object.values(snap.val()).reverse().slice(0, 10);
     area.innerHTML = entries.map(l => `
       <div style="font-size:12px;padding:6px 0;border-bottom:1px solid var(--border);">
         <b>${esc(l.userName)}</b> <small>(${esc(l.serial)})</small> → <span style="color:var(--vip);font-weight:bold;">${esc(l.prizeText)}</span>
