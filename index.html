@@ -81,7 +81,7 @@ header{
 .btn{
   background:var(--accent); color:#fff; border:none; padding:11px 16px;
   border-radius:8px; font-size:13px; cursor:pointer; width:100%; margin-top:8px; font-weight: 500;
-  white-space: pre-wrap; line-height: 1.4;
+  white-space: pre-wrap; line-height: 1.4; position: relative;
 }
 .btn-lg{ padding:15px 18px; font-size:16px; font-weight:700; border-radius:10px; }
 .btn-sm{ padding:6px 10px; font-size:11px; width:auto; margin-top:0; }
@@ -104,7 +104,7 @@ textarea.input { resize: vertical; font-family: inherit; }
   padding:8px 0; max-width: 600px; margin: 0 auto; z-index: 99;
 }
 .bottom-nav-btn{
-  background:none;border:none;color:var(--muted); font-size:12px;cursor:pointer;padding:4px 8px; font-weight: 500;
+  background:none;border:none;color:var(--muted); font-size:12px;cursor:pointer;padding:4px 8px; font-weight: 500; position:relative;
 }
 .bottom-nav-btn.active{color:var(--accent)}
 .bluelight-filter{
@@ -135,18 +135,18 @@ textarea.input { resize: vertical; font-family: inherit; }
 .indicator-dot {
   position: absolute; top: 8px; right: 8px; width: 11px; height: 11px; border-radius: 50%; display: none; z-index: 10;
 }
-.indicator-dot.red { background-color: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
-.indicator-dot.green { background-color: #4caf50; box-shadow: 0 0 6px #4caf50; }
+.indicator-dot.red { background-color: #4caf50; box-shadow: 0 0 7px #4caf50; }
+.indicator-dot.green { background-color: #4caf50; box-shadow: 0 0 7px #4caf50; }
 .blue-dot-quest {
   display: inline-block; width: 11px; height: 11px; border-radius: 50%;
   background: #1976d2; box-shadow: 0 0 6px #1976d2; margin-right: 6px; vertical-align: middle;
 }
 .green-dot-inline {
-  display:inline-block; width:10px; height:10px; border-radius:50%; background:#4caf50; box-shadow:0 0 6px #4caf50; margin-right:5px;
+  display:inline-block; width:10px; height:10px; border-radius:50%; background:#4caf50; box-shadow:0 0 6px #4caf50; margin-right:5px; vertical-align:middle;
 }
 .new-label-tag {
-  position: absolute; top: -5px; left: 50%; transform: translateX(-50%); background: var(--accent2);
-  color: white; font-size: 9px; font-weight: bold; padding: 1px 5px; border-radius: 4px; display: none; z-index: 11;
+  position: absolute; top: -5px; left: 50%; transform: translateX(-50%); background: #2e7d32;
+  color: white; font-size: 9px; font-weight: bold; padding: 1px 6px; border-radius: 4px; display: none; z-index: 11;
 }
 .modal-backdrop {
   position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.55);
@@ -298,9 +298,27 @@ const DEFAULT_CONFIG = {
   allowNegativeScore: false,
   negativeMultiplier: 1,
   liveArenaPointStep: 10,
-  liveArenaWinScore: 50
+  liveArenaWinScore: 50,
+  practiceTicketMinutes: 60
 };
 let appConfig = { ...DEFAULT_CONFIG };
+
+const VIP_TASK_DEFS = {
+  collect_score: { icon: '⭐', label: 'Collect ? Score', unit: 'Score' },
+  collect_coins: { icon: '🪙', label: 'Collect ? Magic Coins', unit: 'Coins' },
+  join_mqt: { icon: '📚', label: 'Join MQT ? Time', unit: 'Times' },
+  join_practice: { icon: '🏋️', label: 'Join Practice Ground ? Time', unit: 'Times' },
+  join_mega_battle: { icon: '⚔️', label: 'Join mega battle ? Time', unit: 'Times' },
+  join_any_battle: { icon: '🛡️', label: 'Join any type mega battle ? Time', unit: 'Times' },
+  right_answer: { icon: '✅', label: 'Right Answer ? question', unit: 'Questions' },
+  vip_spin: { icon: '🎡', label: 'Vip Spin ? Time', unit: 'Times' },
+  claim_rewards: { icon: '🎁', label: 'Claim rewards ? Time', unit: 'Times' },
+  use_vip_ticket: { icon: '🎫', label: 'Used VIP ticket ? Time', unit: 'Times' },
+  transfer_vip_ticket: { icon: '📤', label: 'Transfer VIP ticket ? Time', unit: 'Times' },
+  complete_vip_task: { icon: '🏆', label: 'Complete VIP task ? Time', unit: 'Times' },
+  join_special_battle: { icon: '✒️', label: 'Join special battle ? Time', unit: 'Times' },
+  use_magic_coin: { icon: '💸', label: 'Use magic coin ? Time', unit: 'Times' }
+};
 
 const DEFAULT_LUCKY_SPIN = {
   jackpotLabel: "🌟 Win All 10 Prizes!",
@@ -313,9 +331,32 @@ const DEFAULT_LUCKY_SPIN = {
     { label: "+100 Score", type: "score", amount: 100 },
     { label: "🎡 +1 Spin Token", type: "spin_token", amount: 1 },
     { label: "🪙 50 Coins", type: "magic_coins", amount: 50 },
-    { label: "🎁 VIP Surprise", type: "custom", amount: 0 },
+    { label: "🎟️ 1 Practice Ticket", type: "practice_ticket", amount: 1 },
     { label: "🎫 2 VIP Tickets", type: "vip_ticket", amount: 2 }
   ]
+};
+
+// Global Live Unread & Green Dot State
+window._indicatorTimestamps = window._indicatorTimestamps || {};
+window._unreadState = {
+  friends: {},
+  groups: {},
+  coChat: false,
+  vipChat: false,
+  hasReq: false,
+  coThreads: {},
+  pendingUpReqs: 0
+};
+let _rawCache = {
+  friends: {},
+  chats: {},
+  groups: {},
+  group_chats: {},
+  co_messages_me: {},
+  co_messages_all: {},
+  requests: {},
+  vip_messages: {},
+  up_requests: {}
 };
 
 const screenUnsubs = [];
@@ -525,20 +566,38 @@ function syncGlobalConfigListener() {
   });
 }
 
-// ==================== VIP DAILY LOOP TASK ENGINE ====================
+// ==================== VIP DAILY LOOP TASK ENGINE (14 TASK TYPES + 3 REROLLS) ====================
+function formatVIPTaskTitle(rawTitle, taskType, targetAmount) {
+  const amt = Math.max(1, parseInt(targetAmount) || 1);
+  const t = (rawTitle || '').trim();
+  if (t) {
+    return t.replace(/(^|\s)\?(?=\s|$|[.,!])/g, `$1${amt}`);
+  }
+  const def = VIP_TASK_DEFS[taskType] || VIP_TASK_DEFS.collect_score;
+  return def.label.replace(/\?/g, String(amt));
+}
+
+function getVIPTaskMeta(taskType) {
+  return VIP_TASK_DEFS[taskType] || VIP_TASK_DEFS.collect_score;
+}
+
 function normalizeVIPPool(rawVal) {
   if (!rawVal) return [];
   return Object.entries(rawVal)
-    .map(([id, t]) => ({
-      poolId: id,
-      title: t.title || (t.taskType === 'collect_coins' ? `Collect ${t.targetAmount || 10} Magic Coins` : `Collect ${t.targetAmount || 50} Score`),
-      desc: t.desc || '',
-      taskType: t.taskType === 'collect_coins' ? 'collect_coins' : 'collect_score',
-      targetAmount: Math.max(1, parseInt(t.targetAmount) || 50),
-      rewardSpinTokens: Math.max(0, parseInt(t.rewardSpinTokens) || 0),
-      rewardVipTickets: Math.max(0, parseInt(t.rewardVipTickets) || 0),
-      createdAt: t.createdAt || 0
-    }))
+    .map(([id, t]) => {
+      const taskType = VIP_TASK_DEFS[t.taskType] ? t.taskType : 'collect_score';
+      const targetAmount = Math.max(1, parseInt(t.targetAmount) || 1);
+      return {
+        poolId: id,
+        title: formatVIPTaskTitle(t.title, taskType, targetAmount),
+        desc: t.desc || '',
+        taskType,
+        targetAmount,
+        rewardSpinTokens: Math.max(0, parseInt(t.rewardSpinTokens) || 0),
+        rewardVipTickets: Math.max(0, parseInt(t.rewardVipTickets) || 0),
+        createdAt: t.createdAt || 0
+      };
+    })
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 }
 
@@ -570,10 +629,13 @@ async function reconcileUserVIPTasks(userObj, poolOverride = null) {
       }
     }
 
+    const uSnap = await get(ref(db, 'users/' + userObj.serial));
+    if (!uSnap.exists()) return;
+    const freshU = uSnap.val();
     const todayStr = getLocalDateStr();
-    const curScore = userObj.score || 0;
-    const curCoins = userObj.magicCoins || 0;
-    let state = userObj.vipTaskState ? JSON.parse(JSON.stringify(userObj.vipTaskState)) : null;
+    const curScore = freshU.score || 0;
+    const curCoins = freshU.magicCoins || 0;
+    let state = freshU.vipTaskState ? JSON.parse(JSON.stringify(freshU.vipTaskState)) : null;
     let changed = false;
     let bonusSpin = 0;
     let bonusTickets = 0;
@@ -582,6 +644,7 @@ async function reconcileUserVIPTasks(userObj, poolOverride = null) {
     if (!state) {
       state = {
         lastDate: todayStr,
+        rerollsUsedToday: 0,
         lastTrackedScore: curScore,
         lastTrackedCoins: curCoins,
         nextPoolIdx: 0,
@@ -589,8 +652,11 @@ async function reconcileUserVIPTasks(userObj, poolOverride = null) {
       };
       changed = true;
     }
+    if (state.rerollsUsedToday === undefined) {
+      state.rerollsUsedToday = 0;
+      changed = true;
+    }
 
-    // Track score & magic coins earned ONLY after becoming VIP / after task activation
     const prevScore = state.lastTrackedScore !== undefined ? state.lastTrackedScore : curScore;
     const prevCoins = state.lastTrackedCoins !== undefined ? state.lastTrackedCoins : curCoins;
     const scoreDelta = curScore > prevScore ? (curScore - prevScore) : 0;
@@ -620,7 +686,7 @@ async function reconcileUserVIPTasks(userObj, poolOverride = null) {
       });
     }
 
-    // Daily replacement & End-of-day auto-claim for completed unclaimed tasks
+    // Daily replacement & reset daily 3 rerolls + End-of-day auto-claim for completed unclaimed tasks
     if (state.lastDate !== todayStr) {
       (state.activeSlots || []).forEach(slot => {
         const tgt = Math.max(1, parseInt(slot.targetAmount) || 1);
@@ -632,10 +698,10 @@ async function reconcileUserVIPTasks(userObj, poolOverride = null) {
       });
       state.activeSlots = [];
       state.lastDate = todayStr;
+      state.rerollsUsedToday = 0;
       changed = true;
     }
 
-    // Sync active slots with CO's pool (Max 3 tasks visible at a time, continuous loop)
     if (pool.length > 0) {
       const validIds = new Set(pool.map(p => p.poolId));
       const existingSlots = Array.isArray(state.activeSlots) ? state.activeSlots : [];
@@ -647,7 +713,6 @@ async function reconcileUserVIPTasks(userObj, poolOverride = null) {
         state.activeSlots = filteredSlots;
       }
 
-      // Update task metadata if CO edited anything
       state.activeSlots.forEach(s => {
         const p = pool.find(x => x.poolId === s.poolId);
         if (p) {
@@ -700,9 +765,9 @@ async function reconcileUserVIPTasks(userObj, poolOverride = null) {
 
     if (changed || bonusSpin > 0 || bonusTickets > 0) {
       const patch = { vipTaskState: state };
-      if (!userObj.vipSince) patch.vipSince = Date.now();
-      if (bonusSpin > 0) patch.vipSpinTokens = (userObj.vipSpinTokens || 0) + bonusSpin;
-      if (bonusTickets > 0) patch.vipTickets = (userObj.vipTickets || 0) + bonusTickets;
+      if (!freshU.vipSince) patch.vipSince = Date.now();
+      if (bonusSpin > 0) patch.vipSpinTokens = (freshU.vipSpinTokens || 0) + bonusSpin;
+      if (bonusTickets > 0) patch.vipTickets = (freshU.vipTickets || 0) + bonusTickets;
       await update(ref(db, 'users/' + userObj.serial), patch);
       if (autoClaimedCount > 0) {
         playCustomSound('victory');
@@ -712,6 +777,36 @@ async function reconcileUserVIPTasks(userObj, poolOverride = null) {
   } finally {
     vipReconcileLock = false;
   }
+}
+
+async function recordVIPTaskEvents(serial, eventsMap) {
+  if (!serial || !eventsMap) return;
+  try {
+    const uSnap = await get(ref(db, 'users/' + serial));
+    if (!uSnap.exists()) return;
+    const u = uSnap.val();
+    if (!isUserVIP(u)) return;
+    if (!u.vipTaskState) {
+      await reconcileUserVIPTasks(u);
+    }
+    await runTransaction(ref(db, 'users/' + serial + '/vipTaskState'), (state) => {
+      if (!state || !Array.isArray(state.activeSlots)) return state;
+      let changed = false;
+      state.activeSlots.forEach(slot => {
+        if (slot.claimed) return;
+        const delta = parseInt(eventsMap[slot.taskType] || 0, 10);
+        if (delta > 0) {
+          const tgt = Math.max(1, parseInt(slot.targetAmount) || 1);
+          const nextProg = Math.min(tgt, (slot.progress || 0) + delta);
+          if (nextProg !== (slot.progress || 0)) {
+            slot.progress = nextProg;
+            changed = true;
+          }
+        }
+      });
+      return changed ? state : undefined;
+    });
+  } catch (e) {}
 }
 
 // ==================== 5 CUSTOM MUSICS / SOUNDS ====================
@@ -1008,40 +1103,238 @@ function handlePushNotification(title, body) {
   }
 }
 
-function refreshIndicatorBadges() {
-  const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground', 'choice_up', 'notice_board', 'vip_panel'];
-  const seenMap = currentUser?.seenIndicators || {};
-  sections.forEach(sec => {
-    const ts = window._indicatorTimestamps?.[sec] || 0;
-    const lastSeen = parseInt(seenMap[sec] || "0");
-    const hasNew = ts > lastSeen;
-    if($(`dot_${sec}`)) $(`dot_${sec}`).style.display = hasNew ? 'block' : 'none';
-    if($(`new_${sec}`)) $(`new_${sec}`).style.display = hasNew ? 'block' : 'none';
+// ==================== UNIFIED GREEN DOT & UNREAD TRACKER ====================
+function isIndicatorNew(sec) {
+  const ts = window._indicatorTimestamps?.[sec] || 0;
+  const lastSeen = parseInt(currentUser?.seenIndicators?.[sec] || "0", 10);
+  return ts > lastSeen;
+}
+
+function isItemUnseen(category, itemId, itemCreatedAt = 0) {
+  if (!currentUser) return false;
+  if (currentUser.seenItems?.[category]?.[itemId]) return false;
+  const baseline = parseInt(currentUser.createdAt || "0", 10);
+  return (itemCreatedAt || 0) >= baseline;
+}
+
+function markItemAsSeen(category, itemId) {
+  if (!currentUser?.serial || !category || !itemId) return;
+  if (!currentUser.seenItems) currentUser.seenItems = {};
+  if (!currentUser.seenItems[category]) currentUser.seenItems[category] = {};
+  if (currentUser.seenItems[category][itemId]) return;
+  currentUser.seenItems[category][itemId] = true;
+  set(ref(db, `users/${currentUser.serial}/seenItems/${category}/${itemId}`), true).catch(()=>{});
+}
+
+function getLatestMsgObj(msgMap) {
+  if (!msgMap) return null;
+  let latest = null;
+  Object.values(msgMap).forEach(m => {
+    if (m && (!latest || (m.time || 0) > (latest.time || 0))) latest = m;
   });
+  return latest;
+}
+
+function recomputeUnreadContactState() {
+  if (!currentUser) return;
+  const me = currentUser.serial;
+  const uState = {
+    friends: {},
+    groups: {},
+    coChat: false,
+    vipChat: false,
+    hasReq: false,
+    coThreads: {},
+    pendingUpReqs: 0
+  };
+
+  // 1-to-1 friends
+  Object.keys(_rawCache.friends || {}).forEach(fid => {
+    const chatId = [me, fid].sort().join('_');
+    const latest = getLatestMsgObj(_rawCache.chats?.[chatId]);
+    const lastSeen = currentUser.seenChats?.[chatId] || 0;
+    if (latest && latest.from !== me && (latest.time || 0) > lastSeen) {
+      uState.friends[fid] = true;
+    }
+  });
+
+  // Groups
+  Object.entries(_rawCache.groups || {}).forEach(([gid, g]) => {
+    if (!g || !g.members || !g.members[me]) return;
+    const latest = getLatestMsgObj(_rawCache.group_chats?.[gid]);
+    const lastSeen = currentUser.seenGroupChats?.[gid] || 0;
+    if (latest && latest.from !== me && (latest.time || 0) > lastSeen) {
+      uState.groups[gid] = true;
+    }
+  });
+
+  // CO Chat (User side)
+  const latestCo = getLatestMsgObj(_rawCache.co_messages_me);
+  if (latestCo && latestCo.sender !== me && (latestCo.time || 0) > (currentUser.seenCOChat || 0)) {
+    uState.coChat = true;
+  }
+
+  // Incoming Friend Requests
+  if (_rawCache.requests && Object.keys(_rawCache.requests).length > 0) {
+    uState.hasReq = true;
+  }
+
+  // VIP Chat
+  if (isUserVIP(currentUser)) {
+    const latestVip = getLatestMsgObj(_rawCache.vip_messages);
+    if (latestVip && latestVip.from !== me && (latestVip.time || 0) > (currentUser.seenVIPChat || 0)) {
+      uState.vipChat = true;
+    }
+  }
+
+  // CO side: unread member threads + pending Your Choice Up requests
+  if (currentUser.isCO) {
+    Object.entries(_rawCache.co_messages_all || {}).forEach(([uSerial, msgs]) => {
+      const latest = getLatestMsgObj(msgs);
+      const lastSeen = currentUser.seenCOThreads?.[uSerial] || 0;
+      if (latest && latest.sender === uSerial && (latest.time || 0) > lastSeen) {
+        uState.coThreads[uSerial] = true;
+      }
+    });
+    Object.values(_rawCache.up_requests || {}).forEach(r => {
+      if (r && r.status === 'pending') uState.pendingUpReqs++;
+    });
+  }
+
+  window._unreadState = uState;
+}
+
+function refreshIndicatorBadges() {
+  if (!currentUser) return;
+  recomputeUnreadContactState();
+  const us = window._unreadState;
+
+  const battleNew = isIndicatorNew('mega_battle') || isIndicatorNew('tf_battle') || isIndicatorNew('paper_test') || isIndicatorNew('live_arena') || isIndicatorNew('live_battles');
+  const tag = getUserTag(currentUser);
+  const canSpecial = tag !== "Member";
+  const specialNew = canSpecial && (isIndicatorNew('special_plus_member') || isIndicatorNew('special_elder') || isIndicatorNew('special_fight_room') || isIndicatorNew('special_zone'));
+  const vipNew = isUserVIP(currentUser) && (isIndicatorNew('vip_panel') || us.vipChat);
+
+  const simpleMap = {
+    quests: isIndicatorNew('quests'),
+    live_battles: battleNew,
+    literature: isIndicatorNew('literature'),
+    polls: isIndicatorNew('polls'),
+    special_zone: specialNew,
+    practice_ground: isIndicatorNew('practice_ground'),
+    choice_up: isIndicatorNew('choice_up'),
+    notice_board: isIndicatorNew('notice_board'),
+    vip_panel: vipNew,
+    links: isIndicatorNew('links')
+  };
+
+  Object.entries(simpleMap).forEach(([sec, hasNew]) => {
+    if ($(`dot_${sec}`)) $(`dot_${sec}`).style.display = hasNew ? 'block' : 'none';
+    if ($(`new_${sec}`)) $(`new_${sec}`).style.display = hasNew ? 'block' : 'none';
+  });
+
+  // Contact Dot (ONLY glows when unread chat / group / CO msg / request / VIP msg exists!)
+  const hasContactUnread = Object.keys(us.friends).length > 0 ||
+    Object.keys(us.groups).length > 0 ||
+    us.coChat ||
+    us.hasReq ||
+    (isUserVIP(currentUser) && us.vipChat);
+  if ($('dot_contact')) $('dot_contact').style.display = hasContactUnread ? 'block' : 'none';
+  if ($('new_contact')) $('new_contact').style.display = hasContactUnread ? 'block' : 'none';
+
+  // CO Panel Bottom Nav Dot
+  const hasCOAlert = currentUser.isCO && (Object.keys(us.coThreads).length > 0 || us.pendingUpReqs > 0);
+  if ($('dot_co_panel')) $('dot_co_panel').style.display = hasCOAlert ? 'inline-block' : 'none';
+
+  // Inner dots when inside screens
+  if (currentScreenName === 'contact') {
+    if ($('dot_inner_co_chat')) $('dot_inner_co_chat').style.display = us.coChat ? 'inline-block' : 'none';
+    if ($('dot_inner_vip_chat')) $('dot_inner_vip_chat').style.display = us.vipChat ? 'inline-block' : 'none';
+    if ($('dot_inner_req')) $('dot_inner_req').style.display = us.hasReq ? 'inline-block' : 'none';
+    if (typeof window.renderFilteredFriends === 'function') window.renderFilteredFriends();
+    if (typeof window.renderGroupChatsList === 'function') window.renderGroupChatsList();
+  }
+  if (currentScreenName === 'battle') {
+    if ($('dot_inner_mega_battle')) $('dot_inner_mega_battle').style.display = isIndicatorNew('mega_battle') ? 'inline-block' : 'none';
+    if ($('dot_inner_tf_battle')) $('dot_inner_tf_battle').style.display = isIndicatorNew('tf_battle') ? 'inline-block' : 'none';
+    if ($('dot_inner_paper_test')) $('dot_inner_paper_test').style.display = isIndicatorNew('paper_test') ? 'inline-block' : 'none';
+    if ($('dot_inner_live_arena')) $('dot_inner_live_arena').style.display = isIndicatorNew('live_arena') ? 'inline-block' : 'none';
+  }
+  if (currentScreenName === 'special_zone') {
+    if ($('dot_inner_sp_plus')) $('dot_inner_sp_plus').style.display = isIndicatorNew('special_plus_member') ? 'inline-block' : 'none';
+    if ($('dot_inner_sp_elder')) $('dot_inner_sp_elder').style.display = isIndicatorNew('special_elder') ? 'inline-block' : 'none';
+    if ($('dot_inner_sp_fight')) $('dot_inner_sp_fight').style.display = isIndicatorNew('special_fight_room') ? 'inline-block' : 'none';
+  }
+  if (currentScreenName === 'vip_panel') {
+    if ($('dot_inner_vip_chat')) $('dot_inner_vip_chat').style.display = us.vipChat ? 'inline-block' : 'none';
+    if ($('dot_inner_vip_spin')) $('dot_inner_vip_spin').style.display = (currentUser.vipSpinTokens || 0) > 0 ? 'inline-block' : 'none';
+  }
+  if (currentScreenName === 'co_panel') {
+    if ($('dot_inner_co_contact')) $('dot_inner_co_contact').style.display = Object.keys(us.coThreads).length > 0 ? 'block' : 'none';
+    if ($('dot_inner_co_up')) $('dot_inner_co_up').style.display = us.pendingUpReqs > 0 ? 'block' : 'none';
+  }
 }
 
 function listenForGlobalIndicators() {
-  if (!window._indicatorTimestamps) window._indicatorTimestamps = {};
   if (globalIndicatorsAttached) {
     refreshIndicatorBadges();
     return;
   }
   globalIndicatorsAttached = true;
-  const sections = ['quests', 'live_battles', 'literature', 'polls', 'special_zone', 'practice_ground', 'choice_up', 'notice_board', 'vip_panel'];
+
+  const sections = [
+    'quests', 'live_battles', 'mega_battle', 'tf_battle', 'paper_test', 'live_arena',
+    'literature', 'polls', 'special_zone', 'special_plus_member', 'special_elder', 'special_fight_room',
+    'practice_ground', 'choice_up', 'notice_board', 'vip_panel', 'links'
+  ];
   sections.forEach(sec => {
     onValue(ref(db, `indicators/${sec}`), snap => {
-      if(snap.exists()) {
-        window._indicatorTimestamps[sec] = snap.val().timestamp || 0;
-        refreshIndicatorBadges();
-      }
+      window._indicatorTimestamps[sec] = snap.exists() ? (snap.val().timestamp || 0) : 0;
+      refreshIndicatorBadges();
     });
   });
 
-  ['chats', 'group_chats', 'co_messages'].forEach(node => {
-    onValue(ref(db, node), snap => {
-      if($('dot_contact') && snap.exists()) $('dot_contact').style.display = 'block';
+  if (currentUser?.serial) {
+    const me = currentUser.serial;
+    onValue(ref(db, `friends/${me}`), snap => {
+      _rawCache.friends = snap.exists() ? snap.val() : {};
+      refreshIndicatorBadges();
     });
-  });
+    onValue(ref(db, 'chats'), snap => {
+      _rawCache.chats = snap.exists() ? snap.val() : {};
+      refreshIndicatorBadges();
+    });
+    onValue(ref(db, 'groups'), snap => {
+      _rawCache.groups = snap.exists() ? snap.val() : {};
+      refreshIndicatorBadges();
+    });
+    onValue(ref(db, 'group_chats'), snap => {
+      _rawCache.group_chats = snap.exists() ? snap.val() : {};
+      refreshIndicatorBadges();
+    });
+    onValue(ref(db, `co_messages/${me}`), snap => {
+      _rawCache.co_messages_me = snap.exists() ? snap.val() : {};
+      refreshIndicatorBadges();
+    });
+    onValue(ref(db, `requests/${me}`), snap => {
+      _rawCache.requests = snap.exists() ? snap.val() : {};
+      refreshIndicatorBadges();
+    });
+    onValue(ref(db, 'vip_chat/messages'), snap => {
+      _rawCache.vip_messages = snap.exists() ? snap.val() : {};
+      refreshIndicatorBadges();
+    });
+    if (currentUser.isCO) {
+      onValue(ref(db, 'co_messages'), snap => {
+        _rawCache.co_messages_all = snap.exists() ? snap.val() : {};
+        refreshIndicatorBadges();
+      });
+      onValue(ref(db, 'your_choice_up_requests'), snap => {
+        _rawCache.up_requests = snap.exists() ? snap.val() : {};
+        refreshIndicatorBadges();
+      });
+    }
+  }
 }
 
 function markSectionAsSeen(sec) {
@@ -1051,8 +1344,21 @@ function markSectionAsSeen(sec) {
     currentUser.seenIndicators[sec] = nowTs;
     set(ref(db, `users/${currentUser.serial}/seenIndicators/${sec}`), nowTs).catch(()=>{});
   }
-  if($(`dot_${sec}`)) $(`dot_${sec}`).style.display = 'none';
-  if($(`new_${sec}`)) $(`new_${sec}`).style.display = 'none';
+  refreshIndicatorBadges();
+}
+
+function markChatSeen(field, subKey = null) {
+  if (!currentUser?.serial) return;
+  const nowTs = Date.now();
+  if (subKey) {
+    if (!currentUser[field]) currentUser[field] = {};
+    currentUser[field][subKey] = nowTs;
+    set(ref(db, `users/${currentUser.serial}/${field}/${subKey}`), nowTs).catch(()=>{});
+  } else {
+    currentUser[field] = nowTs;
+    set(ref(db, `users/${currentUser.serial}/${field}`), nowTs).catch(()=>{});
+  }
+  refreshIndicatorBadges();
 }
 
 function checkNewPollPopup() {
@@ -1143,6 +1449,8 @@ window.login = async function(){
       magicCoins: 0,
       vipTickets: 0,
       vipSpinTokens: 0,
+      practiceTickets: 0,
+      practiceTicketExpiresAt: 0,
       isVIP: false,
       value: '',
       createdAt: now,
@@ -1308,6 +1616,7 @@ function logoutWithNotice() {
   clearScreenListeners();
   if (userSyncUnsub) { userSyncUnsub(); userSyncUnsub = null; }
   userSyncListenerAttached = false;
+  globalIndicatorsAttached = false;
   localStorage.removeItem(STORAGE_KEY);
   currentUser = null;
   window.location.reload();
@@ -1367,6 +1676,7 @@ function renderHome(){
 
       <div class="vip-switch-bar ${vipActive ? '' : 'locked'}" id="homeVipSwitch" onclick="openVIPPanel()" style="position:relative;">
         <span class="new-label-tag" id="new_vip_panel">New</span>
+        <div class="indicator-dot green" id="dot_vip_panel" style="top:6px;right:6px;"></div>
         <div>
           <div style="font-size:15px;font-weight:bold;" id="homeVipSwitchTitle">${vipActive ? '👑 VIP Panel (Open)' : '👑 VIP Panel (Locked)'}</div>
           <div style="font-size:11px;opacity:0.92;margin-top:2px;" id="homeVipSwitchSub">${vipActive ? 'Tap to open VIP Task Board, Lucky Spin, VIP Chat & Tickets' : 'Exclusive for VIP and CO members only'}</div>
@@ -1374,8 +1684,9 @@ function renderHome(){
         <div class="vip-pill-toggle" id="homeVipSwitchPill">${vipActive ? 'OPEN ▶' : '🔒 LOCKED'}</div>
       </div>
 
-      <div class="card" style="background:#fffde7; border-left:5px solid var(--warning); position: relative;">
+      <div class="card" style="background:#fffde7; border-left:5px solid var(--warning); position: relative;" onclick="markSectionAsSeen('notice_board')">
         <span class="new-label-tag" id="new_notice_board">New</span>
+        <div class="indicator-dot green" id="dot_notice_board"></div>
         <h3 style="color:var(--warning)">📌 Notice Board</h3>
         <div id="boardNoticeList" style="margin-top:8px; font-size:14px; color:#1a1a1a;">No notices yet.</div>
       </div>
@@ -1383,47 +1694,50 @@ function renderHome(){
       <div class="nav-grid">
         <div class="nav-btn" onclick="showQuest()">
           <span class="new-label-tag" id="new_quests">New</span>
-          <div class="indicator-dot red" id="dot_quests"></div>
+          <div class="indicator-dot green" id="dot_quests"></div>
           <div class="icon">📚</div><div class="label">Quest</div>
         </div>
         <div class="nav-btn" onclick="showYourChoiceUp()">
           <span class="new-label-tag" id="new_choice_up">New</span>
-          <div class="indicator-dot red" id="dot_choice_up"></div>
+          <div class="indicator-dot green" id="dot_choice_up"></div>
           <div class="icon">🛒</div><div class="label">Your Choice Up</div>
         </div>
         <div class="nav-btn" onclick="showContact()">
+          <span class="new-label-tag" id="new_contact">New</span>
           <div class="indicator-dot green" id="dot_contact"></div>
           <div class="icon">👥</div><div class="label">Contact</div>
         </div>
         <div class="nav-btn" onclick="showBattle()">
           <span class="new-label-tag" id="new_live_battles">New</span>
-          <div class="indicator-dot red" id="dot_live_battles"></div>
+          <div class="indicator-dot green" id="dot_live_battles"></div>
           <div class="icon">⚔️</div><div class="label">Battle Arena</div>
         </div>
         <div class="nav-btn" onclick="showSpecialZone()">
           <span class="new-label-tag" id="new_special_zone">New</span>
-          <div class="indicator-dot red" id="dot_special_zone"></div>
+          <div class="indicator-dot green" id="dot_special_zone"></div>
           <div class="icon">✒️</div><div class="label">Special Zone</div>
         </div>
         <div class="nav-btn" onclick="showPollScreen()">
           <span class="new-label-tag" id="new_polls">New</span>
-          <div class="indicator-dot red" id="dot_polls"></div>
+          <div class="indicator-dot green" id="dot_polls"></div>
           <div class="icon">📊</div><div class="label">Poll</div>
         </div>
         <div class="nav-btn" onclick="showPracticeGround()">
           <span class="new-label-tag" id="new_practice_ground">New</span>
-          <div class="indicator-dot red" id="dot_practice_ground"></div>
+          <div class="indicator-dot green" id="dot_practice_ground"></div>
           <div class="icon">🏋️</div><div class="label">Practice Ground</div>
         </div>
         <div class="nav-btn" onclick="showLiterature()">
           <span class="new-label-tag" id="new_literature">New</span>
-          <div class="indicator-dot red" id="dot_literature"></div>
+          <div class="indicator-dot green" id="dot_literature"></div>
           <div class="icon">📖</div><div class="label">Literature</div>
         </div>
         <div class="nav-btn" onclick="showUserProfileScreen()">
           <div class="icon">👤</div><div class="label">Profile</div>
         </div>
         <div class="nav-btn" onclick="showLinksScreen()">
+          <span class="new-label-tag" id="new_links">New</span>
+          <div class="indicator-dot green" id="dot_links"></div>
           <div class="icon">🔗</div><div class="label">Links Portal</div>
         </div>
         <div class="nav-btn" onclick="showAppGuideline()">
@@ -1434,7 +1748,9 @@ function renderHome(){
     
     <div class="bottom-nav">
       <button class="bottom-nav-btn active" onclick="renderHome()">Home</button>
-      <button class="bottom-nav-btn" onclick="showCOPanel()">CO Panel</button>
+      <button class="bottom-nav-btn" onclick="showCOPanel()">
+        CO Panel <span class="green-dot-inline" id="dot_co_panel" style="display:none;margin-left:3px;"></span>
+      </button>
     </div>
   `;
   updateNetworkStatus();
@@ -1445,7 +1761,7 @@ function renderHome(){
 }
 window.renderHome = renderHome;
 
-// ==================== APP GUIDELINE (SEQUENTIAL ORDER + PLUS-MEMBER & ELDER BENEFITS) ====================
+// ==================== APP GUIDELINE ====================
 window.showAppGuideline = function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -1469,98 +1785,59 @@ window.showAppGuideline = function() {
           <h4>১. অ্যাকাউন্ট, সিরিয়াল, পাসওয়ার্ড ও রিকভারি</h4>
           <p>• নতুন অ্যাকাউন্ট করলে আপনাকে একটি ইউনিক সিরিয়াল নাম্বার (যেমন: <code>YC_XXXXXX</code>) দেওয়া হবে।<br>
           • <b>Profile</b> পেজ থেকে সিরিয়াল বা পাসওয়ার্ড পরিবর্তন করতে হলে নির্ধারিত <b>Magic Coins</b> বা <b>VIP Ticket</b> খরচ হবে। সাধারণ মেম্বারের নতুন সিরিয়ালের শুরুতে অবশ্যই <code>YC_</code> থাকতে হবে।<br>
-          • প্রথমবার প্রোফাইল তথ্য (ক্লাস, স্কুল, মোবাইল ইত্যাদি) সেভ করা সম্পূর্ণ ফ্রি; পরবর্তীতে আপডেট করলে নির্ধারিত স্কোর (ডিফল্ট ৫০) কাটা যাবে।<br>
-          • প্রোফাইল রিকভারি লিংক সেভ করে রাখলে যেকোনো সময় অ্যাকাউন্ট সহজেই রিকভার করা যায়।</p>
+          • প্রথমবার প্রোফাইল তথ্য সেভ করা সম্পূর্ণ ফ্রি; পরবর্তীতে আপডেট করলে নির্ধারিত স্কোর কাটা যাবে।</p>
         </div>
 
         <div class="card guide-section">
-          <h4>২. ডিসপ্লে, সাউন্ড, নোটিশ বোর্ড ও টেক্সট ফরম্যাটিং</h4>
-          <p>• হোম স্ক্রিন থেকে <b>Dark Mode</b>, <b>Brightness</b>, <b>Blue-cut</b> চোখের সুরক্ষা ফিল্টার এবং ৫টি কাস্টম সাউন্ড <b>Mute / Unmute</b> করা যায়।<br>
-          • <b>Notice Board</b>-এ CO কর্তৃক প্রকাশিত একাধিক গুরুত্বপূর্ণ নোটিশ দেখা যায় এবং লাল স্ক্রল ট্যাগে জরুরি বার্তা ভাসে।<br>
-          • যেকোনো লেখায় <code>*লেখা*</code> দিলে <b>বোল্ড</b> এবং <code>_লেখা_</code> দিলে <i>ইতালিক</i> হয়ে যাবে।</p>
+          <h4>২. ডিসপ্লে, সাউন্ড ও গ্রিন ডট (Green Dot) নোটিফিকেশন</h4>
+          <p>• অ্যাপের প্রতিটি সেকশন (Quest, Battle Arena, Contact, Poll, Special Zone, Practice Ground, Literature, Your Choice Up, Links Portal, VIP Panel) এবং তাদের ভেতরের প্রতিটি চ্যাট, গ্রুপ বা নতুন প্রশ্নে <b>গ্লোয়িং গ্রিন ডট (🟢)</b> দেখাবে যদি সেখানে নতুন কোনো মেসেজ বা নতুন কনটেন্ট আসে।<br>
+          • প্লেয়ার যতক্ষণ না সেই নির্দিষ্ট চ্যাট বা সেকশনে প্রবেশ করছেন, ততক্ষণ গ্রিন ডট নিভবে না। প্রবেশ করলেই সেটি অটোমেটিক বন্ধ হয়ে যাবে!</p>
         </div>
 
         <div class="card guide-section" style="border-left-color:#00897b;">
           <h4 style="color:#00897b;">৩. Plus-Member ও Elder-দের বিশেষ সুবিধাসমূহ</h4>
-          <p><b>🟢 Plus-Member-এর সুবিধা:</b><br>
-          • নামের পাশে বিশেষ <b>Plus-Member</b> ব্যাজ থাকবে।<br>
-          • <b>Practice Ground</b>-এ প্রবেশাধিকার (কোনো সময়ের কুলডাউন ছাড়াই যতবার খুশি প্র্যাকটিস করে স্কোর অর্জনের সুযোগ)।<br>
-          • <b>Special Zone</b>-এর <i>Plus-Member</i> বিভাগে থাকা বিশেষ প্রশ্নের উত্তর দিয়ে অতিরিক্ত স্কোর অর্জন।<br><br>
-          <b>🟣 Elder-দের সুবিধা:</b><br>
-          • নামের পাশে বিশেষ <b>Elder</b> ব্যাজ এবং মেম্বার তালিকায় উচ্চতর পদমর্যাদা।<br>
-          • <b>Practice Ground</b>-এ আনলিমিটেড প্র্যাকটিস ও স্কোর অর্জনের সুবিধা।<br>
-          • <b>Special Zone</b>-এর <i>Elder</i> বিভাগে থাকা উচ্চস্তরের প্রশ্নের উত্তর দেওয়ার সুযোগ।<br>
-          • এক্সক্লুসিভ <b>Elder Fight Room</b>-এ অংশগ্রহণ—যে সবার আগে সঠিক উত্তর দেবে সে-ই সম্পূর্ণ পয়েন্ট জিতবে!</p>
+          <p><b>🟢 Plus-Member:</b> নামের পাশে ব্যাজ, <b>Practice Ground</b>-এ আনলিমিটেড ফ্রি প্রবেশাধিকার এবং Special Zone-এর Plus-Member প্রশ্নে অংশগ্রহণ।<br>
+          <b>🟣 Elder:</b> উচ্চতর ব্যাজ, <b>Practice Ground</b>-এ আনলিমিটেড ফ্রি প্রবেশাধিকার, Special Zone-এর Elder বিভাগ ও এক্সক্লুসিভ <b>Elder Fight Room</b>।</p>
         </div>
 
         <div class="card guide-section">
-          <h4>৪. 📚 Quest (প্রশ্নোত্তর চ্যালেঞ্জ)</h4>
-          <p>• নীল ডট থাকা প্রশ্নগুলোতে উত্তর দেওয়া বাকি আছে। ৫ ধরনের প্রশ্ন থাকতে পারে: <b>MCQ</b>, <b>VSAQ</b>, <b>Break Hint</b>, <b>PBQ (ছবি)</b> এবং <b>URLBQ (লিংক)</b>।<br>
-          • উত্তর না দিয়ে প্রশ্ন থেকে বেরিয়ে এলে নেগেটিভ মার্কিং কাটা যেতে পারে। উত্তর দেওয়ার পর <b>Go to Remaining Quest</b> বাটনে চাপলেই পরের উত্তর না দেওয়া প্রশ্ন ওপেন হবে।</p>
+          <h4>৪. 🏋️ Practice Ground ও Ticket of Practice Ground</h4>
+          <p>• Plus-Member, Elder এবং CO-দের জন্য Practice Ground সম্পূর্ণ ফ্রি।<br>
+          • সাধারণ মেম্বাররা <b>🎟️ Ticket of Practice Ground</b> ব্যবহার করে নির্দিষ্ট সময় (ডিফল্ট ১ ঘন্টা — CO কর্তৃক নিয়ন্ত্রিত) ফ্রিতে Practice Ground-এ খেলতে পারবেন। এই টিকিট Lucky Spin হুইল বা CO-এর কাছ থেকে পাওয়া যায়।</p>
         </div>
 
         <div class="card guide-section">
-          <h4>৫. ⚔️ Battle Arena ও 🏟️ Live Arena</h4>
-          <p>• <b>Mega Battle:</b> নির্দিষ্ট সময়সীমার মধ্যে টাইমারসহ লাইভ কুইজ যুদ্ধ।<br>
-          • <b>T/F Battle:</b> সত্য [T] / মিথ্যা [F] ভিত্তিক দ্রুত পরীক্ষা।<br>
-          • <b>Paper Test:</b> ঘন্টা-মিনিট-সেকেন্ডের পূর্ণাঙ্গ MCQ ও VSAQ পরীক্ষা।<br>
-          • <b>Live Arena:</b> Contact-এর প্রথম দুটি গ্রুপ (Group A ও Group B) লাইভ যুদ্ধে অংশ নেয়। এক গ্রুপ প্রশ্ন করে ও অন্য গ্রুপ উত্তর দেয়। প্রশ্নকর্তা গ্রুপ ও CO দুজনেই ঠিক দিলে উত্তরদাতা +১০ পয়েন্ট, দুজনেই ভুল দিলে প্রশ্নকর্তা +১০ পয়েন্ট, আর সিদ্ধান্ত না মিললে প্রশ্নকর্তা -১০ ও উত্তরদাতা +১০ পয়েন্ট পায়। ম্যাচ শেষে বিজয়ী দলের প্রতিটি মেম্বার +৫০ মূল স্কোর পায়!</p>
-        </div>
-
-        <div class="card guide-section">
-          <h4>৬. ✒️ Special Zone ও Elder Fight Room</h4>
-          <p>• সাধারণ Member-রা এতে প্রবেশ করতে পারে না; শুধুমাত্র Plus-Member, Elder ও CO-দের জন্য নির্ধারিত।<br>
-          • Elder Fight Room-এ একটি প্রশ্ন একবারে শুধুমাত্র প্রথম উত্তরদাতাই উত্তর দিতে পারবেন এবং প্রশ্নটি সঙ্গে সঙ্গে মুছে যাবে।</p>
-        </div>
-
-        <div class="card guide-section">
-          <h4>৭. 🏋️ Practice Ground</h4>
-          <p>• Plus-Member ও Elder-দের জন্য কোনো রকম কুলডাউন ছাড়াই যতবার খুশি প্র্যাকটিস করার জায়গা!<br>
-          • এন্ট্রি ফি (যদি থাকে) একবার দিলে ২০ দিন পর্যন্ত ফ্রি পাস থাকে। পুরো সেট শেষ করার পর আরেকবার ট্রাই করা বা শেষ করে স্কোর নেওয়া যায়।</p>
-        </div>
-
-        <div class="card guide-section">
-          <h4>৮. 📊 Poll Center</h4>
-          <p>• যেকোনো পোলে আপনার মতামত ভোট ও কমেন্ট করতে পারবেন। নতুন পোল এলে পপ-আপ নোটিফিকেশন দেখাবে।</p>
-        </div>
-
-        <div class="card guide-section">
-          <h4>৯. 🛒 Your Choice Up ও 🪙 Magic Coins</h4>
-          <p>• MRP (QR পেমেন্ট) অথবা Magic Coins ব্যবহার করে প্রিমিয়াম প্যাক কেনা যায় (CO অ্যাপ্রুভাল সিস্টেম)।<br>
-          • Magic Coins বন্ধুদের কাছে ট্রান্সফার করা যায়। ৩০ দিন অব্যবহৃত থাকলে কয়েন স্বয়ংক্রিয়ভাবে মুছে যায়।</p>
-        </div>
-
-        <div class="card guide-section">
-          <h4>১০. 👥 Contact Center, 📖 Literature ও 🔗 Links Portal</h4>
-          <p>• বন্ধু তৈরি করা, কাস্টম নাম দেওয়া, লং-প্রেসে মেসেজ কপি/ডিলিট বা আনফ্রেন্ড করা যায়।<br>
-          • নিজের গ্রুপ তৈরি করা, অ্যাডমিন বানানো, সদস্য অ্যাড/ডাম্প এবং <b>CO Chat</b>-এ সরাসরি CO-কে মেসেজ করা যায়।<br>
-          • Literature-এ লেখা পড়তে, কপি করতে ও নিজের লেখা প্রকাশ করতে পারবেন (৯১ দিন পর অটো-ডিলিট হয়)।</p>
+          <h4>৫. 📚 Quest, ⚔️ Battle Arena, 🏟️ Live Arena ও 📊 Poll</h4>
+          <p>• Quest-এ ৫ ধরনের প্রশ্ন (MCQ, VSAQ, Break Hint, PBQ, URLBQ) থাকে। Battle Arena-তে Mega Battle, T/F Battle, Paper Test এবং Live Arena (Group vs Group) খেলা যায়।</p>
         </div>
 
         <div class="card guide-section" style="border-left-color:var(--vip);">
-          <h4 style="color:var(--vip);">১১. 👑 VIP Panel, Daily Loop Tasks, VIP Ticket ও 🎡 Lucky Spin</h4>
-          <p>• হোম স্ক্রিনের <b>VIP Panel</b> সুইচ থেকে VIP-রা প্রতিদিন সর্বোচ্চ <b>৩টি VIP টাস্ক</b> দেখতে পাবেন (Collect Score ও Collect Magic Coins)।<br>
-          • যেদিন থেকে আপনি VIP হবেন, ঠিক তার পর থেকেই আপনার অর্জিত স্কোর বা কয়েন টাস্কে গণনা শুরু হবে।<br>
-          • একটি টাস্ক পূরণ করে <b>Claim Reward</b> করলে সঙ্গে সঙ্গে লুপ অনুযায়ী নতুন টাস্ক (শূন্য প্রগ্রেস থেকে) চলে আসবে। প্রতিদিন টাস্কগুলো নতুন করে রিপ্লেস হবে এবং দিনের শেষে কোনো পূরণকৃত টাস্ক ক্লেইম না করা হলে সেটি <b>স্বয়ংক্রিয়ভাবে অটো-ক্লেইম</b> হয়ে যাবে!<br>
-          • ১টি VIP Ticket কনভার্ট করে +১০০ স্কোর নেওয়া যায় অথবা অন্য মেম্বারকে ট্রান্সফার করা যায়।<br>
-          • <b>🎡 Lucky Spin:</b> Spin Token থাকলে চাকা ঘুরিয়ে ১০টি পুরস্কারের যেকোনোটি অথবা স্পেশাল অপশনে পড়লে সব ১০টি পুরস্কার একসাথে জেতা যায়!</p>
+          <h4 style="color:var(--vip);">৬. 👑 VIP Panel, ১৪ ধরনের টাস্ক, ৩ বার টাস্ক পরিবর্তন ও 🎡 Lucky Spin</h4>
+          <p>• VIP Panel-এ প্রতিদিন সর্বোচ্চ ৩টি টাস্ক দেখাবে। এতে Score/Coins সংগ্রহ ছাড়াও MQT জয়েন, Practice Ground, Mega Battle, যেকোনো Battle, সঠিক উত্তর দেওয়া, VIP Spin, Reward Claim, VIP Ticket ব্যবহার/ট্রান্সফার, VIP Task পূরণ, Special Battle ও Magic Coin ব্যবহার করার মতো নানা টাস্ক থাকে।<br>
+          • <b>প্রতিদিন ৩ বার পরিবর্তন:</b> প্লেয়ার চাইলে কোনো টাস্ক পূরণ না করেই প্রতিদিন সর্বোচ্চ <b>৩ বার</b> সেটি পরিবর্তন (Change Task) করে নতুন টাস্ক নিতে পারবেন!<br>
+          • <b>🎡 Lucky Spin:</b> Spin Token দিয়ে চাকা ঘুরিয়ে Score, Magic Coins, VIP Ticket, Spin Token, 🎟️ Practice Ground Ticket অথবা ১১তম জ্যাকপটে সবগুলো পুরস্কার একসাথে জেতা যায়!</p>
         </div>
       </div>
     </div>
   `;
 };
 
-// ==================== VIP PANEL, TASK DETAIL & LUCKY SPIN ====================
+// ==================== VIP PANEL, TASK DETAIL, 3 REROLLS & LUCKY SPIN ====================
 function renderVIPPanelTasksUI() {
   const area = $('vipTaskBoardList');
   if (!area || !currentUser) return;
   const state = currentUser.vipTaskState || {};
   const slots = Array.isArray(state.activeSlots) ? state.activeSlots : [];
+  const todayStr = getLocalDateStr();
+  const rerollsUsed = state.lastDate === todayStr ? (state.rerollsUsedToday || 0) : 0;
+  const rerollsLeft = Math.max(0, 3 - rerollsUsed);
 
   if ($('vipTicketHdrVal')) $('vipTicketHdrVal').textContent = currentUser.vipTickets || 0;
   if ($('vipSpinHdrVal')) $('vipSpinHdrVal').textContent = currentUser.vipSpinTokens || 0;
   if ($('vipCoinHdrVal')) $('vipCoinHdrVal').textContent = currentUser.magicCoins || 0;
+  if ($('vipPracTicketHdrVal')) $('vipPracTicketHdrVal').textContent = currentUser.practiceTickets || 0;
   if ($('vipSpinBtnCount')) $('vipSpinBtnCount').textContent = currentUser.vipSpinTokens || 0;
+  if ($('vipRerollBadge')) $('vipRerollBadge').textContent = `🔄 Changes Left Today: ${rerollsLeft}/3`;
 
   if (!slots.length) {
     area.innerHTML = '<div style="padding:12px;background:var(--bg);border-radius:8px;font-size:13px;color:var(--muted);">No VIP tasks available right now.</div>';
@@ -1573,7 +1850,8 @@ function renderVIPPanelTasksUI() {
     const prog = Math.min(tgt, slot.progress || 0);
     const pct = Math.min(100, Math.round((prog / tgt) * 100));
     const isDone = prog >= tgt;
-    const typeLabel = slot.taskType === 'collect_coins' ? '🪙 Collect Magic Coins' : '⭐ Collect Score';
+    const meta = getVIPTaskMeta(slot.taskType);
+    const displayTitle = formatVIPTaskTitle(slot.title, slot.taskType, tgt);
     const rewardParts = [];
     if ((slot.rewardSpinTokens || 0) > 0) rewardParts.push(`🎡 ${slot.rewardSpinTokens} Spin Token`);
     if ((slot.rewardVipTickets || 0) > 0) rewardParts.push(`🎫 ${slot.rewardVipTickets} VIP Ticket`);
@@ -1583,12 +1861,12 @@ function renderVIPPanelTasksUI() {
       <div class="card" style="background:var(--bg);border-left:4px solid ${isDone ? 'var(--success)' : 'var(--vip)'};margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;cursor:pointer;" onclick="openVIPTaskDetail(${idx})">
           <div>
-            <span class="status-tag vip" style="margin-bottom:4px;">${typeLabel}</span>
-            <h4 class="preline" style="color:var(--vip);margin:4px 0;">${linkifyEsc(slot.title || typeLabel)}</h4>
+            <span class="status-tag vip" style="margin-bottom:4px;">${meta.icon} ${esc(meta.unit)}</span>
+            <h4 class="preline" style="color:var(--vip);margin:4px 0;">${linkifyEsc(displayTitle)}</h4>
           </div>
           <span style="font-size:11px;color:var(--accent);font-weight:bold;white-space:nowrap;">Details ▶</span>
         </div>
-        <div style="font-size:12px;margin-top:4px;display:flex;justify-content:space-between;">
+        <div style="font-size:12px;margin-top:4px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
           <span>Progress: <b>${prog} / ${tgt}</b> (${pct}%)</span>
           <span style="color:var(--success);font-weight:bold;">Reward: ${rewardStr}</span>
         </div>
@@ -1597,7 +1875,9 @@ function renderVIPPanelTasksUI() {
         </div>
         ${isDone && !slot.claimed ? `
           <button class="btn btn-success" style="margin-top:8px;" onclick="claimVIPTaskSlot(${idx})">🎁 Claim Reward (${rewardStr})</button>
-        ` : ''}
+        ` : (!slot.claimed ? (rerollsLeft > 0 ? `
+          <button class="btn btn-warning btn-sm" style="margin-top:8px;width:100%;" onclick="rerollVIPTaskSlot(${idx})">🔄 Change Task (${rerollsLeft}/3 left today)</button>
+        ` : `<div style="font-size:11px;color:var(--muted);margin-top:6px;text-align:center;">🔄 Daily task changes used up (0/3 left today)</div>`) : '')}
       </div>
     `;
   });
@@ -1636,29 +1916,40 @@ window.openVIPPanel = async function() {
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <div>
               <h3 style="margin-bottom:4px;">👑 Welcome, ${esc(currentUser.name)}</h3>
-              <div style="font-size:12px;opacity:0.9;">🎫 VIP Tickets: <b id="vipTicketHdrVal">${currentUser.vipTickets || 0}</b> | 🎡 Spin Tokens: <b id="vipSpinHdrVal">${currentUser.vipSpinTokens || 0}</b> | 🪙 Coins: <b id="vipCoinHdrVal">${currentUser.magicCoins || 0}</b></div>
+              <div style="font-size:12px;opacity:0.9;">
+                🎫 VIP Tickets: <b id="vipTicketHdrVal">${currentUser.vipTickets || 0}</b> |
+                🎡 Spin: <b id="vipSpinHdrVal">${currentUser.vipSpinTokens || 0}</b> |
+                🪙 Coins: <b id="vipCoinHdrVal">${currentUser.magicCoins || 0}</b> |
+                🎟️ Prac. Ticket: <b id="vipPracTicketHdrVal">${currentUser.practiceTickets || 0}</b>
+              </div>
             </div>
             <span class="status-tag" style="background:rgba(255,255,255,0.22);">VIP ACTIVE</span>
           </div>
           <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
-            <button class="btn btn-sm" style="background:#fff;color:#6a1b9a;font-weight:bold;flex:1;" onclick="openVIPChat()">💬 VIP Chat Room</button>
+            <button class="btn btn-sm" style="background:#fff;color:#6a1b9a;font-weight:bold;flex:1;" onclick="openVIPChat()">
+              <span class="green-dot-inline" id="dot_inner_vip_chat" style="display:none;"></span>💬 VIP Chat Room
+            </button>
             <button class="btn btn-sm" style="background:#ffb300;color:#1a1a1a;font-weight:bold;flex:1;" onclick="openVIPTicketModal()">🎫 VIP Ticket</button>
-            <button class="btn btn-sm" style="background:#ff4081;color:#fff;font-weight:bold;flex:1;" onclick="openVIPLuckySpin()">🎡 Lucky Spin (<span id="vipSpinBtnCount">${currentUser.vipSpinTokens || 0}</span>)</button>
+            <button class="btn btn-sm" style="background:#ff4081;color:#fff;font-weight:bold;flex:1;" onclick="openVIPLuckySpin()">
+              <span class="green-dot-inline" id="dot_inner_vip_spin" style="display:none;"></span>🎡 Lucky Spin (<span id="vipSpinBtnCount">${currentUser.vipSpinTokens || 0}</span>)
+            </button>
           </div>
         </div>
 
         <div class="card" style="border-left:5px solid var(--vip);">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
             <h3 style="color:var(--vip);">📌 Daily VIP Task Board (Max 3)</h3>
+            <span class="status-tag" style="background:var(--warning);" id="vipRerollBadge">🔄 Changes Left Today: 3/3</span>
             ${currentUser.isCO ? `<button class="btn btn-vip btn-sm" onclick="coManageVIP()">⚙️ Manage Tasks</button>` : ''}
           </div>
-          <p style="font-size:11px;color:var(--muted);margin-bottom:8px;">নিয়ম: VIP হওয়ার পর থেকে অর্জিত স্কোর/কয়েন গণনা হবে। এক সাথে সর্বোচ্চ ৩টি টাস্ক দেখাবে। একটি ক্লেইম করলে লুপ অনুযায়ী নতুন টাস্ক (0 থেকে) আসবে। প্রতিদিন টাস্ক রিপ্লেস হবে ও ক্লেইম না করা পূরণকৃত টাস্ক দিনের শেষে অটো-ক্লেইম হয়ে যাবে।</p>
+          <p style="font-size:11px;color:var(--muted);margin-bottom:8px;">নিয়ম: এক সাথে সর্বোচ্চ ৩টি টাস্ক দেখাবে। একটি ক্লেইম করলে লুপ অনুযায়ী নতুন টাস্ক আসবে। না পূরণ করে প্রতিদিন সর্বোচ্চ <b>৩ বার</b> টাস্ক পরিবর্তন করা যাবে।</p>
           <div id="vipTaskBoardList">Loading...</div>
         </div>
       </div>
     </div>
   `;
   renderVIPPanelTasksUI();
+  refreshIndicatorBadges();
   trackInterval(setInterval(() => {
     if (currentUser && isUserVIP(currentUser)) {
       const todayStr = getLocalDateStr();
@@ -1667,6 +1958,85 @@ window.openVIPPanel = async function() {
       }
     }
   }, 30000));
+};
+
+window.rerollVIPTaskSlot = async function(slotIdx) {
+  if (!currentUser || !isUserVIP(currentUser) || vipReconcileLock) return;
+  vipReconcileLock = true;
+  try {
+    const [uSnap, pSnap] = await Promise.all([
+      get(ref(db, 'users/' + currentUser.serial)),
+      get(ref(db, 'vip_tasks'))
+    ]);
+    if (!uSnap.exists()) return;
+    const u = uSnap.val();
+    const state = u.vipTaskState ? JSON.parse(JSON.stringify(u.vipTaskState)) : null;
+    if (!state || !Array.isArray(state.activeSlots) || !state.activeSlots[slotIdx]) {
+      return toast('Task not found!');
+    }
+    const todayStr = getLocalDateStr();
+    if (state.lastDate !== todayStr) {
+      state.lastDate = todayStr;
+      state.rerollsUsedToday = 0;
+    }
+    const used = state.rerollsUsedToday || 0;
+    if (used >= 3) {
+      playCustomSound('alert');
+      return toast('⚠️ You have already used all 3 task changes for today!');
+    }
+
+    const oldSlot = state.activeSlots[slotIdx];
+    const tgt = Math.max(1, parseInt(oldSlot.targetAmount) || 1);
+    if ((oldSlot.progress || 0) >= tgt) {
+      return toast('This task is already completed — claim it instead!');
+    }
+
+    const pool = pSnap.exists() ? normalizeVIPPool(pSnap.val()) : [];
+    if (pool.length <= 1) {
+      playCustomSound('alert');
+      return toast('Not enough tasks in pool to swap!');
+    }
+
+    const otherActiveIds = new Set(
+      state.activeSlots.filter((_, i) => i !== slotIdx).map(s => s.poolId)
+    );
+    let chosen = null;
+    let guard = 0;
+    while (guard < pool.length * 2) {
+      const idx = (state.nextPoolIdx || 0) % pool.length;
+      const cand = pool[idx];
+      state.nextPoolIdx = (idx + 1) % pool.length;
+      guard++;
+      if (cand.poolId === oldSlot.poolId) continue;
+      if (pool.length > state.activeSlots.length && otherActiveIds.has(cand.poolId)) continue;
+      chosen = cand;
+      break;
+    }
+    if (!chosen) {
+      chosen = pool.find(p => p.poolId !== oldSlot.poolId) || pool[0];
+    }
+
+    state.activeSlots[slotIdx] = {
+      poolId: chosen.poolId,
+      title: chosen.title,
+      desc: chosen.desc || '',
+      taskType: chosen.taskType,
+      targetAmount: chosen.targetAmount,
+      rewardSpinTokens: chosen.rewardSpinTokens,
+      rewardVipTickets: chosen.rewardVipTickets,
+      progress: 0,
+      claimed: false,
+      assignedAt: Date.now()
+    };
+    state.rerollsUsedToday = used + 1;
+
+    await update(ref(db, 'users/' + currentUser.serial), { vipTaskState: state });
+    playCustomSound('purchase');
+    toast(`🔄 Task changed! (${3 - state.rerollsUsedToday}/3 changes left today)`);
+  } finally {
+    vipReconcileLock = false;
+    if (currentScreenName === 'vip_panel') renderVIPPanelTasksUI();
+  }
 };
 
 window.claimVIPTaskSlot = async function(slotIdx) {
@@ -1693,8 +2063,15 @@ window.claimVIPTaskSlot = async function(slotIdx) {
     const addSpin = parseInt(slot.rewardSpinTokens) || 0;
     const addTkts = parseInt(slot.rewardVipTickets) || 0;
 
-    // Remove claimed slot & immediately loop in the next task starting from 0 progress
     state.activeSlots.splice(slotIdx, 1);
+
+    // Update any other active complete_vip_task or claim_rewards tasks BEFORE adding replacement task
+    state.activeSlots.forEach(s => {
+      if (!s.claimed && (s.taskType === 'complete_vip_task' || s.taskType === 'claim_rewards')) {
+        const sTgt = Math.max(1, parseInt(s.targetAmount) || 1);
+        s.progress = Math.min(sTgt, (s.progress || 0) + 1);
+      }
+    });
 
     const pool = pSnap.exists() ? normalizeVIPPool(pSnap.val()) : [];
     if (pool.length > 0) {
@@ -1747,7 +2124,8 @@ window.openVIPTaskDetail = function(slotIdx) {
   }
   const tgt = Math.max(1, parseInt(slot.targetAmount) || 1);
   const prog = Math.min(tgt, slot.progress || 0);
-  const typeLabel = slot.taskType === 'collect_coins' ? '🪙 Collect Magic Coins' : '⭐ Collect Score';
+  const meta = getVIPTaskMeta(slot.taskType);
+  const displayTitle = formatVIPTaskTitle(slot.title, slot.taskType, tgt);
   $('app').innerHTML = `
     <div class="screen active">
       <header>
@@ -1759,10 +2137,10 @@ window.openVIPTaskDetail = function(slotIdx) {
       </header>
       <div class="main-content">
         <div class="card" style="border-left:5px solid var(--vip);">
-          <span class="status-tag vip" style="margin-bottom:6px;">${typeLabel}</span>
-          <h2 class="preline" style="color:var(--vip);margin-bottom:8px;">${linkifyEsc(slot.title || typeLabel)}</h2>
+          <span class="status-tag vip" style="margin-bottom:6px;">${meta.icon} ${esc(meta.unit)}</span>
+          <h2 class="preline" style="color:var(--vip);margin-bottom:8px;">${linkifyEsc(displayTitle)}</h2>
           <div style="font-size:13px;margin-bottom:10px;line-height:1.7;">
-            <div><b>Target:</b> ${tgt} ${slot.taskType === 'collect_coins' ? 'Magic Coins' : 'Score'}</div>
+            <div><b>Target:</b> ${tgt} ${esc(meta.unit)}</div>
             <div><b>Your Progress:</b> ${prog} / ${tgt}</div>
             <div><b>Rewards:</b> 🎡 ${slot.rewardSpinTokens || 0} Spin Token(s) | 🎫 ${slot.rewardVipTickets || 0} VIP Ticket(s)</div>
           </div>
@@ -1879,6 +2257,7 @@ function getSpinTypeLabel(type, amt) {
   if (type === 'magic_coins') return `+${amt} Coins`;
   if (type === 'vip_ticket') return `+${amt} VIP Ticket`;
   if (type === 'spin_token') return `+${amt} Spin Token`;
+  if (type === 'practice_ticket') return `+${amt} Practice Ticket`;
   return 'Special Gift';
 }
 
@@ -1945,6 +2324,7 @@ window.spinVIPWheel = async function() {
 
   await update(uRef, { vipSpinTokens: tokens - 1 });
   if ($('spinTokenCount')) $('spinTokenCount').textContent = tokens - 1;
+  await recordVIPTaskEvents(currentUser.serial, { vip_spin: 1 });
 
   const n = 11;
   const winIdx = Math.floor(Math.random() * n);
@@ -1967,7 +2347,7 @@ window.spinVIPWheel = async function() {
     try {
       const freshSnap = await get(uRef);
       const freshU = freshSnap.val() || {};
-      let addScore = 0, addCoins = 0, addTickets = 0, addSpinTokens = 0;
+      let addScore = 0, addCoins = 0, addTickets = 0, addSpinTokens = 0, addPracticeTickets = 0;
       let wonList = [];
       const applyPrize = (p) => {
         const amt = parseInt(p.amount) || 0;
@@ -1975,6 +2355,7 @@ window.spinVIPWheel = async function() {
         else if (p.type === 'magic_coins') addCoins += amt;
         else if (p.type === 'vip_ticket') addTickets += amt;
         else if (p.type === 'spin_token') addSpinTokens += amt;
+        else if (p.type === 'practice_ticket') addPracticeTickets += amt;
         wonList.push(p.label);
       };
 
@@ -1996,7 +2377,10 @@ window.spinVIPWheel = async function() {
       }
       if (addTickets) patch.vipTickets = (freshU.vipTickets || 0) + addTickets;
       if (addSpinTokens) patch.vipSpinTokens = (freshU.vipSpinTokens || 0) + addSpinTokens;
+      if (addPracticeTickets) patch.practiceTickets = (freshU.practiceTickets || 0) + addPracticeTickets;
       if (Object.keys(patch).length) await update(uRef, patch);
+
+      await recordVIPTaskEvents(currentUser.serial, { claim_rewards: 1 });
 
       await push(ref(db, 'lucky_spin/logs'), {
         serial: currentUser.serial,
@@ -2106,10 +2490,10 @@ function loadScrollTagAndNotice(){
     const todayStr = getLocalDateStr();
     const items = [];
     if (legacyNotice && legacyNotice.text && (!legacyNotice.lastDate || legacyNotice.lastDate >= todayStr)) {
-      items.push({ text: legacyNotice.text, lastDate: legacyNotice.lastDate, createdAt: legacyNotice.createdAt || 0 });
+      items.push({ id: 'legacy', text: legacyNotice.text, lastDate: legacyNotice.lastDate, createdAt: legacyNotice.createdAt || 0 });
     }
-    multiNotices.forEach(n => {
-      if (n && n.text && (!n.lastDate || n.lastDate >= todayStr)) items.push(n);
+    multiNotices.forEach(([nid, n]) => {
+      if (n && n.text && (!n.lastDate || n.lastDate >= todayStr)) items.push({ id: nid, ...n });
     });
     items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
@@ -2117,14 +2501,16 @@ function loadScrollTagAndNotice(){
       el.innerHTML = 'No notices yet.';
       return;
     }
-    el.innerHTML = items.map((n, i) => `
-      <div class="notice-item-box">
+    el.innerHTML = items.map((n, i) => {
+      const unseen = isItemUnseen('notices', n.id, n.createdAt);
+      return `
+      <div class="notice-item-box" onclick="event.stopPropagation(); markItemAsSeen('notices', ${jsArg(n.id)}); markSectionAsSeen('notice_board'); this.querySelector('.green-dot-inline')?.remove();">
         <div style="font-size:11px;color:#e65100;font-weight:bold;margin-bottom:3px;">
-          📌 Notice ${i + 1} ${n.createdAt ? `• ${fmtDate(n.createdAt)}` : ''} ${n.lastDate ? `• Exp: ${esc(n.lastDate)}` : ''}
+          ${unseen ? '<span class="green-dot-inline"></span>' : ''}📌 Notice ${i + 1} ${n.createdAt ? `• ${fmtDate(n.createdAt)}` : ''} ${n.lastDate ? `• Exp: ${esc(n.lastDate)}` : ''}
         </div>
         <div class="preline" style="line-height:1.5;">${linkifyEsc(n.text)}</div>
       </div>
-    `).join('');
+    `;}).join('');
   };
 
   trackUnsub(onValue(ref(db, 'notice_board'), snap => {
@@ -2133,7 +2519,7 @@ function loadScrollTagAndNotice(){
   }));
 
   trackUnsub(onValue(ref(db, 'notice_board_items'), snap => {
-    multiNotices = snap.exists() ? Object.values(snap.val()) : [];
+    multiNotices = snap.exists() ? Object.entries(snap.val()) : [];
     renderCombinedNotices();
   }));
 }
@@ -2191,18 +2577,19 @@ window.showYourChoiceUp = async function() {
     let html = '';
     Object.entries(snap.val()).reverse().forEach(([pid, p]) => {
       const isMrp = p.packType === 'mrp';
+      const unseen = isItemUnseen('choice_up', pid, p.createdAt);
       html += `
-        <div class="card" style="border-left:5px solid ${isMrp ? 'var(--accent)' : '#ff8f00'};">
+        <div class="card" style="border-left:5px solid ${isMrp ? 'var(--accent)' : '#ff8f00'};" onclick="markItemAsSeen('choice_up',${jsArg(pid)}); this.querySelector('.green-dot-inline')?.remove();">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-            <h3>${isMrp ? '💎' : '🪙'} ${linkifyEsc(p.title)}</h3>
+            <h3>${unseen ? '<span class="green-dot-inline"></span>' : ''}${isMrp ? '💎' : '🪙'} ${linkifyEsc(p.title)}</h3>
             <span class="status-tag ${isMrp ? '' : 'coin'}">${isMrp ? 'MRP: ' + esc(p.mrp) : '🪙 ' + (p.magicCoins || 0) + ' Coins'}</span>
           </div>
           <p class="preline" style="margin:8px 0;line-height:1.5;font-size:13px;">${linkifyEsc(p.description)}</p>
           ${isMrp && p.magicCoins ? `<div style="font-size:12px;color:#e65100;font-weight:bold;margin-bottom:6px;">🎁 Bonus: +${p.magicCoins} Magic Coins</div>` : ''}
           ${isMrp && p.qrData ? `<div style="margin:8px 0;text-align:center;"><img src="${p.qrData}" style="max-width:180px;max-height:180px;border-radius:8px;border:1px solid var(--border);"></div>` : ''}
           <div style="display:flex;gap:8px;margin-top:8px;">
-            <button class="btn ${isMrp ? 'btn-success' : 'btn-warning'}" style="margin:0;" onclick="openChoiceUpBuyForm(${jsArg(pid)})">🛒 Buy</button>
-            ${currentUser.isCO ? `<button class="btn btn-danger btn-sm" onclick="deleteItemLive(${jsArg('your_choice_up_packs/' + pid)},'Pack')">Delete</button>` : ''}
+            <button class="btn ${isMrp ? 'btn-success' : 'btn-warning'}" style="margin:0;" onclick="event.stopPropagation(); openChoiceUpBuyForm(${jsArg(pid)})">🛒 Buy</button>
+            ${currentUser.isCO ? `<button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteItemLive(${jsArg('your_choice_up_packs/' + pid)},'Pack')">Delete</button>` : ''}
           </div>
         </div>
       `;
@@ -2236,6 +2623,7 @@ window.showYourChoiceUp = async function() {
 };
 
 window.openChoiceUpBuyForm = async function(pid) {
+  markItemAsSeen('choice_up', pid);
   const snap = await get(ref(db, `your_choice_up_packs/${pid}`));
   if (!snap.exists()) return toast('Pack not found!');
   const p = snap.val();
@@ -2332,6 +2720,7 @@ window.confirmTransferMagicCoins = async function() {
   const tgtCoins = tgtSnap.val().magicCoins || 0;
   await update(ref(db, 'users/' + currentUser.serial), { magicCoins: meCoins - amt });
   await update(ref(db, 'users/' + targetSerial), { magicCoins: tgtCoins + amt, magicCoinsUpdatedAt: Date.now() });
+  await recordVIPTaskEvents(currentUser.serial, { use_magic_coin: 1 });
 
   playCustomSound('purchase');
   closeModal();
@@ -2366,7 +2755,7 @@ window.showUserProfileScreen = function() {
           <div style="font-size:12px; font-weight:bold; color:var(--muted)">👤 Serial ID: <span class="copyable" style="color:var(--accent); font-size:13px;">${esc(u.serial)}</span></div>
           <div style="font-size:12px; font-weight:bold; color:var(--accent2); margin-top:4px;">🔒 Password: <span class="copyable" style="font-size:13px;">${esc(u.password || 'Not Set')}</span></div>
           ${u.value ? `<div style="font-size:12px; margin-top:4px; color:#00695c; font-weight:bold;">✨ CO Value: ${linkifyEsc(u.value)}</div>` : ''}
-          <div style="font-size:12px; margin-top:4px;">🏷️ Rank: <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span> | 🪙 Coins: <b>${u.magicCoins || 0}</b> | 🎫 Tickets: <b>${u.vipTickets || 0}</b> | 🎡 Spin: <b>${u.vipSpinTokens || 0}</b></div>
+          <div style="font-size:12px; margin-top:4px;">🏷️ Rank: <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span> | 🪙 Coins: <b>${u.magicCoins || 0}</b> | 🎫 VIP Tickets: <b>${u.vipTickets || 0}</b> | 🎡 Spin: <b>${u.vipSpinTokens || 0}</b> | 🎟️ Prac. Tickets: <b>${u.practiceTickets || 0}</b></div>
           <div style="font-size:11px; color:var(--muted); margin-top:4px;">📅 Entry Date: ${fmtDate(u.createdAt)}</div>
           
           <button class="btn btn-warning" style="margin-top:10px;" onclick="copyProfileRecoveryLink()">🔗 Copy Profile Recovery Link</button>
@@ -2533,6 +2922,7 @@ async function executeSerialAndPasswordUpdate(newSerial, newPassword, serMethod,
       vipTickets: curTkts - tktCost
     };
     await update(ref(db, 'users/' + oldSerial), patch);
+    if (coinCost > 0) await recordVIPTaskEvents(oldSerial, { use_magic_coin: 1 });
     Object.assign(currentUser, patch);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
     playCustomSound('purchase');
@@ -2552,8 +2942,10 @@ async function executeSerialAndPasswordUpdate(newSerial, newPassword, serMethod,
 
     if (userSyncUnsub) { userSyncUnsub(); userSyncUnsub = null; }
     userSyncListenerAttached = false;
+    globalIndicatorsAttached = false;
 
     await set(ref(db, 'users/' + newSerial), updatedUserObj);
+    if (coinCost > 0) await recordVIPTaskEvents(newSerial, { use_magic_coin: 1 });
 
     const fSnap = await get(ref(db, 'friends/' + oldSerial));
     if (fSnap.exists()) {
@@ -2678,7 +3070,7 @@ function loadQuests(){
       <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <div>
           <h3 style="color:var(--accent)">Available Quests</h3>
-          <small style="color:var(--muted)"><span class="blue-dot-quest"></span> নিয়ম: নীল ডট থাকা প্রশ্নগুলোর উত্তর দেওয়া বাকি আছে</small>
+          <small style="color:var(--muted)"><span class="blue-dot-quest"></span> Unanswered | <span class="green-dot-inline"></span> নতুন প্রশ্ন</small>
         </div>
         <button class="btn btn-sm btn-warning" onclick="openNextRemainingQuest()">▶ Go to Remaining Quest</button>
       </div>
@@ -2688,12 +3080,14 @@ function loadQuests(){
       items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       items.forEach(q => {
         const isAnswered = Boolean(userAnswers[q.id]);
+        const isNewUnopened = !isAnswered && isItemUnseen('quests', q.id, q.createdAt);
         const typeLabel = getQuestTypeLabel(q.type);
         const effNeg = calcEffectiveNegative(q.negative || 0);
         html += `
           <div class="card">
             <div onclick="startQuest(${jsArg(q.id)})" style="cursor:pointer;">
               <div style="font-size:12px;color:var(--muted)">
+                ${isNewUnopened ? `<span class="green-dot-inline"></span>` : ''}
                 ${!isAnswered ? `<span class="blue-dot-quest"></span> Unanswered` : '✅ Answered'}
               </div>
               <div style="margin:8px 0;font-weight:700;font-size:16px;color:var(--accent);">Type: ${esc(typeLabel)}</div>
@@ -2745,6 +3139,7 @@ window.startQuest = async function(id){
     const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
     if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
     clearScreenListeners();
+    markItemAsSeen('quests', id);
     const snap = await get(ref(db, 'quests/' + id)); if(!snap.exists()) return toast('Quest not found!');
     const q = snap.val();
     const ansSnap = await get(ref(db, 'quest_answers/' + currentUser.serial + '/' + id));
@@ -2949,6 +3344,7 @@ window.submitBreakHintAnswer = async function(id, ans) {
   if(checkAnswerSmart(ans, q.answer)) {
     await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: posPts, time: Date.now() });
     await update(ref(db, 'users/' + currentUser.serial), { score: (uCheckSnap.val().score || 0) + posPts });
+    await recordVIPTaskEvents(currentUser.serial, { join_mqt: 1, right_answer: 1 });
     playFeedbackSound(true);
     renderQuestResultScreen(true, posPts, q, ans);
   } else {
@@ -2957,6 +3353,7 @@ window.submitBreakHintAnswer = async function(id, ans) {
     if (!hasMoreHints) {
       await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: -negPts, time: Date.now() });
       await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uCheckSnap.val().score || 0) - negPts) });
+      await recordVIPTaskEvents(currentUser.serial, { join_mqt: 1 });
       renderQuestResultScreen(false, -negPts, q, ans);
     } else {
       toast('❌ Wrong answer! Try the next hint.');
@@ -2971,6 +3368,7 @@ window.failBreakHintFinal = async function(id) {
   const negPts = calcEffectiveNegative(q.negative || 0);
   await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Failed/GivenUp", score: -negPts, time: Date.now() });
   await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uCheckSnap.val().score || 0) - negPts) });
+  await recordVIPTaskEvents(currentUser.serial, { join_mqt: 1 });
   playFeedbackSound(false);
   renderQuestResultScreen(false, -negPts, q, "Given Up");
 };
@@ -2988,6 +3386,7 @@ window.submitQuestAnswer = async function(id, ans){
   await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: score, time: Date.now() });
   let newTotalScore = applyScoreFloor((uCheckSnap.val().score || 0) + score);
   await update(ref(db, 'users/' + currentUser.serial), { score: newTotalScore });
+  await recordVIPTaskEvents(currentUser.serial, isCorrect ? { join_mqt: 1, right_answer: 1 } : { join_mqt: 1 });
   playFeedbackSound(isCorrect);
   renderQuestResultScreen(isCorrect, score, q, ans);
 };
@@ -3022,15 +3421,22 @@ window.showSpecialZone = function() {
         <div class="card">
           <h3>Select Category</h3>
           <div class="flex-actions" style="margin-top:10px;">
-            <button class="btn btn-success" onclick="loadSpecialCategory('plus_member')">Plus-Member</button>
-            <button class="btn" style="background:#5e35b1;" onclick="loadSpecialCategory('elder')">Elder</button>
-            <button class="btn btn-danger" onclick="openElderFightRoom()">⚔️ Fight Room</button>
+            <button class="btn btn-success" onclick="loadSpecialCategory('plus_member')">
+              <span class="green-dot-inline" id="dot_inner_sp_plus" style="display:none;"></span>Plus-Member
+            </button>
+            <button class="btn" style="background:#5e35b1;" onclick="loadSpecialCategory('elder')">
+              <span class="green-dot-inline" id="dot_inner_sp_elder" style="display:none;"></span>Elder
+            </button>
+            <button class="btn btn-danger" onclick="openElderFightRoom()">
+              <span class="green-dot-inline" id="dot_inner_sp_fight" style="display:none;"></span>⚔️ Fight Room
+            </button>
           </div>
         </div>
         <div id="specialContentArea"></div>
       </div>
     </div>
   `;
+  refreshIndicatorBadges();
   loadSpecialCategory(tag === "Elder" ? 'elder' : 'plus_member');
 };
 
@@ -3048,6 +3454,8 @@ window.loadSpecialCategory = function(cat) {
     return;
   }
 
+  markSectionAsSeen(cat === 'plus_member' ? 'special_plus_member' : 'special_elder');
+
   trackUnsub(onValue(ref(db, `special_questions/${cat}`), async snap => {
     let html = `<div class="card"><h4>${cat === 'plus_member' ? 'Plus-Member Questions' : 'Elder Questions'}</h4></div>`;
     if (snap.exists()) {
@@ -3055,10 +3463,11 @@ window.loadSpecialCategory = function(cat) {
       const userAnswers = ansSnap.exists() ? ansSnap.val() : {};
       Object.entries(snap.val()).reverse().forEach(([id, q]) => {
         const answered = userAnswers[id];
+        const unseen = !answered && isItemUnseen(`special_${cat}`, id, q.createdAt);
         const effNeg = calcEffectiveNegative(q.negative || 0);
         html += `
           <div class="card">
-            <div style="font-size:11px;color:var(--muted)">${esc((q.type||'').toUpperCase())} | +${q.points} / -${effNeg}</div>
+            <div style="font-size:11px;color:var(--muted)">${unseen ? '<span class="green-dot-inline"></span>' : ''}${esc((q.type||'').toUpperCase())} | +${q.points} / -${effNeg}</div>
             <h4 class="preline" style="margin:6px 0;">${linkifyEsc(q.question)}</h4>
             ${answered ? `<div class="preline" style="color:${answered.score > 0 ? 'var(--success)' : 'var(--accent2)'};font-size:12px;">
               ✅ Answered: ${esc(answered.answer)} (Score: ${answered.score})<br>
@@ -3078,6 +3487,7 @@ window.loadSpecialCategory = function(cat) {
 };
 
 window.answerSpecialQuestion = async function(cat, id) {
+  markItemAsSeen(`special_${cat}`, id);
   const snap = await get(ref(db, `special_questions/${cat}/${id}`));
   if (!snap.exists()) return;
   const q = snap.val();
@@ -3112,6 +3522,7 @@ window.submitSpecialAnswer = async function(cat, id, ans) {
   await set(ref(db, `special_answers/${currentUser.serial}/${id}`), { answer: ans, score: scoreChange });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uSnap.val().score || 0) + scoreChange) });
+  await recordVIPTaskEvents(currentUser.serial, isCorrect ? { join_special_battle: 1, right_answer: 1 } : { join_special_battle: 1 });
   playFeedbackSound(isCorrect);
   if (isCorrect) {
     closeModal();
@@ -3134,6 +3545,7 @@ window.openElderFightRoom = function() {
     if ($('specialContentArea')) $('specialContentArea').innerHTML = `<div class="card" style="background:#0288d1;color:#fff;">নিয়ম: ⚔️ Fight Room শুধুমাত্র Elder-দের জন্য।</div>`;
     return;
   }
+  markSectionAsSeen('special_fight_room');
   trackUnsub(onValue(ref(db, 'elder_fight_room'), snap => {
     const area = $('specialContentArea');
     if (!area) return;
@@ -3189,6 +3601,7 @@ window.submitFightRoomAnswer = async function(fid, ans) {
   const delta = isCorrect ? (parseInt(q.points)||0) : -effNeg;
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uSnap.val().score || 0) + delta) });
+  await recordVIPTaskEvents(currentUser.serial, isCorrect ? { join_special_battle: 1, right_answer: 1 } : { join_special_battle: 1 });
   playCustomSound(isCorrect ? 'victory' : 'point_cut');
   showModal(`
     <h3 style="color:${isCorrect ? 'var(--success)' : 'var(--accent2)'};">
@@ -3224,6 +3637,7 @@ window.showPollScreen = function(focusPollId = null) {
     entries.forEach(([pid, p]) => {
       const votes = p.votes || {};
       const myVote = votes[currentUser.serial];
+      const unseen = !myVote && isItemUnseen('polls', pid, p.createdAt);
       const totalVotes = Object.keys(votes).length;
       const counts = {};
       (p.options || []).forEach(o => counts[o] = 0);
@@ -3246,16 +3660,16 @@ window.showPollScreen = function(focusPollId = null) {
       let commentsHtml = comments.map(cm => `<div class="preline" style="font-size:12px;padding:4px 0;border-bottom:1px solid var(--border);"><b>${esc(cm.name)}:</b> ${linkifyEsc(cm.text)}</div>`).join('');
 
       html += `
-        <div class="card" style="border-left:4px solid var(--accent);">
+        <div class="card" style="border-left:4px solid var(--accent);" onclick="markItemAsSeen('polls', ${jsArg(pid)}); this.querySelector('.green-dot-inline')?.remove();">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
-            <h3 class="preline">${linkifyEsc(p.question)}</h3>
-            <button class="link-inline-btn" onclick="shareDeepLink({go:'poll',id:${jsArg(pid)}},'Poll Link')">🔗</button>
+            <h3 class="preline">${unseen ? '<span class="green-dot-inline"></span>' : ''}${linkifyEsc(p.question)}</h3>
+            <button class="link-inline-btn" onclick="event.stopPropagation(); shareDeepLink({go:'poll',id:${jsArg(pid)}},'Poll Link')">🔗</button>
           </div>
           <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">Total Votes: ${totalVotes}</p>
           ${optsHtml}
           <div style="margin-top:10px;">
-            <button class="btn btn-sm btn-warning" onclick="togglePollComments(${jsArg(pid)})">💬 Comments (${comments.length})</button>
-            ${currentUser.isCO ? `<button class="btn btn-sm btn-danger" onclick="deleteItemLive(${jsArg('polls/' + pid)},'Poll')">Delete</button>` : ''}
+            <button class="btn btn-sm btn-warning" onclick="event.stopPropagation(); togglePollComments(${jsArg(pid)})">💬 Comments (${comments.length})</button>
+            ${currentUser.isCO ? `<button class="btn btn-sm btn-danger" onclick="event.stopPropagation(); deleteItemLive(${jsArg('polls/' + pid)},'Poll')">Delete</button>` : ''}
           </div>
           <div id="pollCmtBox_${esc(pid)}" style="display:none;margin-top:8px;background:var(--bg);padding:8px;border-radius:8px;">
             <div style="max-height:150px;overflow-y:auto;margin-bottom:6px;">${commentsHtml || '<small style="color:var(--muted)">No comments yet.</small>'}</div>
@@ -3272,6 +3686,7 @@ window.showPollScreen = function(focusPollId = null) {
 };
 
 window.castPollVote = async function(pid, optIndex) {
+  markItemAsSeen('polls', pid);
   const snap = await get(ref(db, `polls/${pid}`));
   if (!snap.exists()) return;
   const opt = (snap.val().options || [])[optIndex];
@@ -3282,6 +3697,7 @@ window.castPollVote = async function(pid, optIndex) {
 };
 
 window.togglePollComments = function(pid) {
+  markItemAsSeen('polls', pid);
   const el = $(`pollCmtBox_${pid}`);
   if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
 };
@@ -3299,7 +3715,7 @@ window.postPollComment = async function(pid) {
   inp.value = '';
 };
 
-// ==================== PRACTICE GROUND ====================
+// ==================== PRACTICE GROUND & TICKET OF PRACTICE GROUND ====================
 function shufflePracticeQuestions(arr, avoidFirstQuestionText = null) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -3315,17 +3731,63 @@ function shufflePracticeQuestions(arr, avoidFirstQuestionText = null) {
   return copy;
 }
 
+window.activatePracticeGroundTicket = async function() {
+  const uRef = ref(db, 'users/' + currentUser.serial);
+  const uSnap = await get(uRef);
+  if (!uSnap.exists()) return;
+  const u = uSnap.val();
+  const tickets = u.practiceTickets || 0;
+  if (tickets < 1) {
+    playCustomSound('alert');
+    return toast('🎟️ No Practice Ground Tickets available!');
+  }
+  const mins = Math.max(1, parseInt(appConfig.practiceTicketMinutes ?? 60, 10) || 60);
+  const expiresAt = Date.now() + (mins * 60 * 1000);
+  await update(uRef, {
+    practiceTickets: tickets - 1,
+    practiceTicketExpiresAt: expiresAt
+  });
+  currentUser.practiceTickets = tickets - 1;
+  currentUser.practiceTicketExpiresAt = expiresAt;
+  playCustomSound('purchase');
+  toast(`🎟️ Ticket activated! Practice Ground unlocked for ${mins} minute(s).`);
+  showPracticeGround();
+};
+
 window.showPracticeGround = async function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
   currentScreenName = "practice_ground";
   markSectionAsSeen('practice_ground');
   const tag = getUserTag(currentUser);
-  if (tag !== "Plus-Member" && tag !== "Elder" && !currentUser.isCO) {
+  const isFreeRole = (tag === "Plus-Member" || tag === "Elder" || currentUser.isCO);
+  const ticketExpiresAt = currentUser.practiceTicketExpiresAt || 0;
+  const ticketActive = ticketExpiresAt > Date.now();
+  const ticketMinutes = Math.max(1, parseInt(appConfig.practiceTicketMinutes ?? 60, 10) || 60);
+
+  if (!isFreeRole && !ticketActive) {
+    const tCount = currentUser.practiceTickets || 0;
     $('app').innerHTML = `
       <div class="screen active">
         <header><div class="header-top"><button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Practice Ground 🏋️</span><button class="link-inline-btn" onclick="shareDeepLink({go:'practice'},'Practice Ground Link')">🔗 Link</button></div></header>
-        <div class="main-content"><div class="card" style="background:#0288d1;color:#fff;text-align:center;padding:30px;"><h3>Promote Yourself</h3><p style="margin-top:8px;">নিয়ম: শুধুমাত্র Plus-Member এবং Elder-রা Practice Ground-এ প্রবেশ করতে পারবেন।</p></div></div>
+        <div class="main-content">
+          <div class="card" style="background:linear-gradient(135deg,#0288d1,#00897b);color:#fff;text-align:center;padding:28px 18px;border:none;">
+            <div style="font-size:44px;margin-bottom:8px;">🎟️</div>
+            <h2>Ticket of Practice Ground</h2>
+            <p style="margin-top:8px;font-size:13px;opacity:0.95;line-height:1.6;">
+              নিয়ম: Plus-Member, Elder ও CO-দের জন্য Practice Ground সম্পূর্ণ ফ্রি!<br>
+              সাধারণ মেম্বাররা <b>🎟️ Practice Ground Ticket</b> ব্যবহার করে <b>${ticketMinutes} মিনিট</b> ফ্রিতে Practice Ground খেলতে পারবেন।
+            </p>
+            <div style="background:rgba(255,255,255,0.18);border-radius:10px;padding:12px;margin:14px 0;font-size:16px;font-weight:bold;">
+              Your Practice Tickets: 🎟️ ${tCount}
+            </div>
+            ${tCount > 0 ? `
+              <button class="btn btn-warning btn-lg" onclick="activatePracticeGroundTicket()">🎟️ Use 1 Ticket (Unlock ${ticketMinutes} Mins)</button>
+            ` : `
+              <p style="font-size:12px;background:rgba(0,0,0,0.2);padding:10px;border-radius:8px;">আপনার কাছে কোনো Practice Ground Ticket নেই। VIP Lucky Spin হুইল থেকে অথবা CO-এর কাছ থেকে টিকিট সংগ্রহ করুন, অথবা Plus-Member / Elder হোন।</p>
+            `}
+          </div>
+        </div>
       </div>
     `;
     return;
@@ -3341,6 +3803,15 @@ window.showPracticeGround = async function() {
     <div class="screen active">
       <header><div class="header-top"><button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Practice Ground 🏋️</span><button class="link-inline-btn" onclick="shareDeepLink({go:'practice'},'Practice Ground Link')">🔗 Link</button></div></header>
       <div class="main-content">
+        ${isFreeRole ? `
+          <div class="card" style="background:#e8f5e9;color:#1b5e20;border-left:5px solid var(--success);padding:10px 14px;font-size:12px;font-weight:bold;">
+            👑 Free Unlimited Access Active (${esc(tag)})
+          </div>
+        ` : `
+          <div class="card" style="background:#fff3e0;color:#e65100;border-left:5px solid var(--warning);padding:10px 14px;font-size:13px;font-weight:bold;">
+            🎟️ Practice Ticket Active — Time Left: <span id="pracTicketClock">${formatHMS(ticketExpiresAt - Date.now())}</span>
+          </div>
+        `}
         <div class="card" style="border-left:4px solid var(--success);">
           <h3>নিয়মাবলী (Rules)</h3>
           <p style="font-size:12px;margin-top:6px;line-height:1.6;">
@@ -3355,15 +3826,27 @@ window.showPracticeGround = async function() {
     </div>
   `;
 
+  if (!isFreeRole && ticketActive) {
+    trackInterval(setInterval(() => {
+      const rem = (currentUser?.practiceTicketExpiresAt || 0) - Date.now();
+      if ($('pracTicketClock')) $('pracTicketClock').textContent = formatHMS(rem);
+      if (rem <= 0) {
+        toast('⏳ Your Practice Ground Ticket time has expired!');
+        showPracticeGround();
+      }
+    }, 1000));
+  }
+
   trackUnsub(onValue(ref(db, 'practice_sets'), snap => {
     const area = $('practiceSetsList');
     if (!area) return;
     if (!snap.exists()) { area.innerHTML = '<div class="card">No practice sets available.</div>'; return; }
     let html = '';
     Object.entries(snap.val()).reverse().forEach(([sid, s]) => {
+      const unseen = isItemUnseen('practice_sets', sid, s.createdAt);
       html += `
         <div class="card">
-          <h4>${linkifyEsc(s.title)}</h4>
+          <h4>${unseen ? '<span class="green-dot-inline"></span>' : ''}${linkifyEsc(s.title)}</h4>
           <p style="font-size:12px;color:var(--muted);margin:4px 0;">Total Questions: ${(s.questions||[]).length}</p>
           <button class="btn btn-success" onclick="startPracticeSession(${jsArg(sid)})">Start Practice</button>
           ${currentUser.isCO ? `<button class="delete-inline-btn" onclick="deleteItemLive(${jsArg('practice_sets/' + sid)},'Practice Set')">Delete</button>` : ''}
@@ -3377,11 +3860,20 @@ window.showPracticeGround = async function() {
 window.startPracticeSession = async function(sid) {
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   const u = uSnap.val();
+  const tag = getUserTag(u);
+  const isFreeRole = (tag === "Plus-Member" || tag === "Elder" || u.isCO);
+  if (!isFreeRole && !((u.practiceTicketExpiresAt || 0) > Date.now())) {
+    playCustomSound('alert');
+    toast('🎟️ Please activate a Practice Ground Ticket first!');
+    return showPracticeGround();
+  }
 
   const sSnap = await get(ref(db, 'practice_sets/' + sid));
   if (!sSnap.exists()) return toast('Practice set not found!');
   const rawQuestions = (sSnap.val().questions || []).filter(q => q && q.question);
   if (!rawQuestions.length) return toast('No questions in this set!');
+
+  markItemAsSeen('practice_sets', sid);
 
   const cfgSnap = await get(ref(db, 'practice_config'));
   const cfg = cfgSnap.exists() ? cfgSnap.val() : { entryFee: 0, posPoints: 2, negPoints: 0 };
@@ -3393,6 +3885,8 @@ window.startPracticeSession = async function(sid) {
     playCustomSound('purchase');
     toast(`Entry fee ${fee} deducted (20-day pass activated).`);
   }
+
+  await recordVIPTaskEvents(u.serial, { join_practice: 1 });
 
   clearScreenListeners();
   window.pracState = {
@@ -3521,6 +4015,7 @@ window.submitPracticeAnswer = function(ans, isSkip) {
   if (ok) {
     st.correct++;
     st.roundCorrect++;
+    recordVIPTaskEvents(currentUser.serial, { right_answer: 1 });
     playFeedbackSound(true);
     toast(`✅ Correct! (+${st.posPoints})`);
     advancePracticeStep();
@@ -3674,21 +4169,31 @@ window.showBattle = function(){
       <div class="main-content">
         <div class="card" style="text-align:center; padding:18px; border-left:5px solid var(--accent2);">
           <h3>Battle Modes</h3>
-          <button class="btn btn-danger" onclick="launchMCQFightStreamWindow()">⚔️ Mega Battle (Timer & Sound)</button>
-          <button class="btn btn-warning" onclick="showTFBattleList()">⚖️ T/F Battle (True / False)</button>
-          <button class="btn" onclick="showPaperTestList()">📝 Paper Test (hh:mm:ss)</button>
+          <button class="btn btn-danger" onclick="launchMCQFightStreamWindow()">
+            <span class="green-dot-inline" id="dot_inner_mega_battle" style="display:none;"></span>⚔️ Mega Battle (Timer & Sound)
+          </button>
+          <button class="btn btn-warning" onclick="showTFBattleList()">
+            <span class="green-dot-inline" id="dot_inner_tf_battle" style="display:none;"></span>⚖️ T/F Battle (True / False)
+          </button>
+          <button class="btn" onclick="showPaperTestList()">
+            <span class="green-dot-inline" id="dot_inner_paper_test" style="display:none;"></span>📝 Paper Test (hh:mm:ss)
+          </button>
           <hr style="border-color:var(--border);margin:12px 0;">
-          <button class="btn btn-vip btn-lg" onclick="openLiveArena()">🏟️ Live Arena (Group vs Group)</button>
+          <button class="btn btn-vip btn-lg" onclick="openLiveArena()">
+            <span class="green-dot-inline" id="dot_inner_live_arena" style="display:none;"></span>🏟️ Live Arena (Group vs Group)
+          </button>
         </div>
       </div>
     </div>
   `;
+  refreshIndicatorBadges();
 };
 
 window.openLiveArena = async function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
   currentScreenName = "live_arena";
+  markSectionAsSeen('live_arena');
 
   $('app').innerHTML = `
     <div class="screen active">
@@ -3826,8 +4331,7 @@ window.openLiveArena = async function() {
 
     if (!gA || !gB) {
       const myEligibleGroups = Object.entries(allGroups).filter(([gid, g]) => {
-        if (!g.members || !g.members[
-currentUser.serial]) return false;
+        if (!g.members || !g.members[currentUser.serial]) return false;
         if (gA && gA.id === gid) return false;
         return true;
       });
@@ -3980,7 +4484,9 @@ window.coStartLiveArena = async function() {
     judgeByCO: null,
     history: []
   });
-  await set(ref(db, 'indicators/live_battles'), { timestamp: Date.now() });
+  const nowTs = Date.now();
+  await set(ref(db, 'indicators/live_battles'), { timestamp: nowTs });
+  await set(ref(db, 'indicators/live_arena'), { timestamp: nowTs });
   playCustomSound('victory');
   toast('🏟️ Live Arena competition started! First 2 groups can join.');
 };
@@ -4005,6 +4511,7 @@ window.joinLiveArenaGroup = async function(gid, gName) {
     return;
   });
   if (tx.committed && joinedSide) {
+    await recordVIPTaskEvents(currentUser.serial, { join_any_battle: 1 });
     playCustomSound('purchase');
     toast(`✅ Your group "${gName}" joined as Group ${joinedSide}!`);
   } else {
@@ -4199,6 +4706,8 @@ window.sendLiveArenaGroupChat = async function(matchId, side) {
 // ==================== MEGA BATTLE ====================
 window.launchMCQFightStreamWindow = function() {
   clearScreenListeners();
+  currentScreenName = "mega_battle_list";
+  markSectionAsSeen('mega_battle');
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showBattle()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Mega Battle Arena</span><button class="link-inline-btn" onclick="shareDeepLink({go:'mega_battle'},'Mega Battle Link')">🔗 Share</button></div></header>
@@ -4213,13 +4722,14 @@ window.launchMCQFightStreamWindow = function() {
         const remainingMs = (b.endTimestamp || 0) - Date.now();
         if(remainingMs <= 0) return;
         activeBattles.push({ battleId, endTimestamp: b.endTimestamp });
+        const unseen = isItemUnseen('mega_battle', battleId, b.createdAt);
         const q0 = (b.questions && b.questions[0]) || { points: 10, negative: 0 };
         const effNeg = calcEffectiveNegative(q0.negative || 0);
         const durLabel = b.durationMs ? formatHMS(b.durationMs) : formatHMS((b.durationMinutes || 0) * 60000);
         html += `
           <div class="card" style="border-top: 4px solid var(--accent2);">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <h3 style="color:var(--accent2)">⚔️ ${esc(b.title)}</h3>
+              <h3 style="color:var(--accent2)">${unseen ? '<span class="green-dot-inline"></span>' : ''}⚔️ ${esc(b.title)}</h3>
               <button class="link-inline-btn" onclick="shareDeepLink({go:'mega_battle',id:${jsArg(battleId)}},'Mega Battle Set Link')">🔗 Share</button>
             </div>
             <div style="font-size:11px;margin:6px 0;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;">
@@ -4250,6 +4760,7 @@ window.launchMCQFightStreamWindow = function() {
 };
 
 window.enterMCQFightActiveSession = async function(battleId) {
+  markItemAsSeen('mega_battle', battleId);
   const snap = await get(ref(db, 'battles/' + battleId));
   if(!snap.exists()) return toast('Battle session not found!');
   const b = snap.val();
@@ -4403,7 +4914,6 @@ async function finalizeAndUploadMCQFightResults() {
     timestamp: Date.now()
   });
   await update(ref(db, 'users/' + currentUser.serial), { score: finalScore });
-  playCustomSound(totalDelta >= 0 ? 'victory' : 'point_cut');
 
   let reviewHtml = '';
   let right = 0, wrong = 0;
@@ -4418,6 +4928,13 @@ async function finalizeAndUploadMCQFightResults() {
       </div>
     `;
   });
+
+  await recordVIPTaskEvents(currentUser.serial, {
+    join_mega_battle: 1,
+    join_any_battle: 1,
+    right_answer: right
+  });
+  playCustomSound(totalDelta >= 0 ? 'victory' : 'point_cut');
 
   $('app').innerHTML = `
     <div class="screen active">
@@ -4438,6 +4955,8 @@ async function finalizeAndUploadMCQFightResults() {
 // ==================== T/F BATTLE ====================
 window.showTFBattleList = function(focusId = null) {
   clearScreenListeners();
+  currentScreenName = "tf_battle_list";
+  markSectionAsSeen('tf_battle');
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showBattle()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>T/F Battle ⚖️</span><button class="link-inline-btn" onclick="shareDeepLink({go:'tf_battle'},'T/F Battle Link')">🔗 Share</button></div></header>
@@ -4455,10 +4974,11 @@ window.showTFBattleList = function(focusId = null) {
         const rem = (b.endTimestamp || 0) - Date.now();
         if (b.endTimestamp && rem <= 0) return;
         activeTF.push({ id, endTimestamp: b.endTimestamp });
+        const unseen = isItemUnseen('tf_battle', id, b.createdAt);
         html += `
           <div class="card" style="border-left:4px solid var(--warning);">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <h4>⚖️ ${esc(b.title || 'T/F Battle')}</h4>
+              <h4>${unseen ? '<span class="green-dot-inline"></span>' : ''}⚖️ ${esc(b.title || 'T/F Battle')}</h4>
               <button class="link-inline-btn" onclick="shareDeepLink({go:'tf_battle',id:${jsArg(id)}},'T/F Set Link')">🔗 Share</button>
             </div>
             <p style="font-size:12px;color:var(--muted);margin:4px 0;">Questions: ${(b.questions||[]).length} | Exp: ${fmtDate(b.endTimestamp)}</p>
@@ -4486,6 +5006,7 @@ window.showTFBattleList = function(focusId = null) {
 };
 
 window.openTFBattleSession = async function(id) {
+  markItemAsSeen('tf_battle', id);
   const snap = await get(ref(db, `tf_battles/${id}`));
   if (!snap.exists()) return toast('Not found!');
   const b = snap.val();
@@ -4567,6 +5088,7 @@ window.submitTFBattle = async function() {
   await set(ref(db, `tf_submissions/${window.tfId}/${currentUser.serial}`), { scoreAwarded: delta, right, wrong, timestamp: Date.now() });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uSnap.val().score || 0) + delta) });
+  await recordVIPTaskEvents(currentUser.serial, { join_any_battle: 1, right_answer: right });
   playCustomSound(delta >= 0 ? 'victory' : 'point_cut');
 
   $('app').innerHTML = `
@@ -4588,6 +5110,8 @@ window.submitTFBattle = async function() {
 // ==================== PAPER TEST ====================
 window.showPaperTestList = function(focusId = null) {
   clearScreenListeners();
+  currentScreenName = "paper_test_list";
+  markSectionAsSeen('paper_test');
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showBattle()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Paper Test 📝</span><button class="link-inline-btn" onclick="shareDeepLink({go:'paper_test'},'Paper Test Link')">🔗 Share</button></div></header>
@@ -4605,10 +5129,11 @@ window.showPaperTestList = function(focusId = null) {
         const rem = (p.endTimestamp || 0) - Date.now();
         if (p.endTimestamp && rem <= 0) return;
         activePT.push({ id, endTimestamp: p.endTimestamp });
+        const unseen = isItemUnseen('paper_test', id, p.createdAt);
         html += `
           <div class="card" style="border-left:4px solid var(--accent);">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <h4>📝 ${esc(p.title)}</h4>
+              <h4>${unseen ? '<span class="green-dot-inline"></span>' : ''}📝 ${esc(p.title)}</h4>
               <button class="link-inline-btn" onclick="shareDeepLink({go:'paper_test',id:${jsArg(id)}},'Paper Test Link')">🔗 Share</button>
             </div>
             <p style="font-size:12px;color:var(--muted);margin:4px 0;">Exam Duration: <b>${formatDurationStr(p.durationStr)}</b> | Questions: ${(p.questions||[]).length}</p>
@@ -4636,6 +5161,7 @@ window.showPaperTestList = function(focusId = null) {
 };
 
 window.startPaperTest = async function(id) {
+  markItemAsSeen('paper_test', id);
   const snap = await get(ref(db, `paper_tests/${id}`));
   if (!snap.exists()) return toast('Not found!');
   const p = snap.val();
@@ -4743,6 +5269,7 @@ window.submitPaperTest = async function(auto = false) {
   await set(ref(db, `paper_submissions/${window.paperId}/${currentUser.serial}`), { scoreAwarded: delta, right, wrong, timestamp: Date.now() });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uSnap.val().score || 0) + delta) });
+  await recordVIPTaskEvents(currentUser.serial, { join_any_battle: 1, right_answer: right });
   playCustomSound(delta >= 0 ? 'victory' : 'point_cut');
 
   $('app').innerHTML = `
@@ -4789,18 +5316,19 @@ window.showLiterature = function(){
       let items = Object.entries(snap.val()).reverse();
       items.forEach(([id, l])=>{
         const canDelete = currentUser?.isCO || (l.authorSerial && l.authorSerial === currentUser?.serial);
-        html += `<div class="card">
+        const unseen = isItemUnseen('literature', id, l.createdAt);
+        html += `<div class="card" onclick="markItemAsSeen('literature',${jsArg(id)}); this.querySelector('.green-dot-inline')?.remove();">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <h3 class="preline">${linkifyEsc(l.title)}</h3>
+            <h3 class="preline">${unseen ? '<span class="green-dot-inline"></span>' : ''}${linkifyEsc(l.title)}</h3>
             <div style="display:flex;gap:4px;">
-              <button class="link-inline-btn" onclick="copyLiteratureText(${jsArg(id)})">📋 Copy</button>
-              <button class="link-inline-btn" onclick="shareDeepLink({go:'literature',id:${jsArg(id)}},'Literature Link')">🔗 Share</button>
+              <button class="link-inline-btn" onclick="event.stopPropagation(); copyLiteratureText(${jsArg(id)})">📋 Copy</button>
+              <button class="link-inline-btn" onclick="event.stopPropagation(); shareDeepLink({go:'literature',id:${jsArg(id)}},'Literature Link')">🔗 Share</button>
             </div>
           </div>
           <small style="color:var(--muted);">Author: ${esc(l.authorName || 'CO')}</small>
           <hr style="border-color:var(--border);margin:8px 0;">
           <p class="literature-text preline" id="litText_${esc(id)}" style="line-height:1.5;">${linkifyEsc(l.desc)}</p>
-          ${canDelete ? `<button class="btn btn-sm btn-danger" style="margin-top:8px;" onclick="deleteItemLive(${jsArg('literature/' + id)}, 'Literature')">Delete</button>` : ''}
+          ${canDelete ? `<button class="btn btn-sm btn-danger" style="margin-top:8px;" onclick="event.stopPropagation(); deleteItemLive(${jsArg('literature/' + id)}, 'Literature')">Delete</button>` : ''}
         </div>`;
       });
     } else { html = '<div class="card">No literature published yet.</div>'; }
@@ -4809,6 +5337,7 @@ window.showLiterature = function(){
 };
 
 window.copyLiteratureText = function(id) {
+  markItemAsSeen('literature', id);
   const el = $(`litText_${id}`);
   if (!el) return;
   const text = el.innerText;
@@ -4850,6 +5379,7 @@ window.showLinksScreen = function() {
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
   currentScreenName = "links";
+  markSectionAsSeen('links');
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Important Links Portal</span><span></span></div></header>
@@ -4860,12 +5390,13 @@ window.showLinksScreen = function() {
     let html = '';
     if(snap.exists()){
       Object.entries(snap.val()).reverse().forEach(([id, l]) => {
+        const unseen = isItemUnseen('links', id, l.createdAt);
         html += `
-          <div class="card" style="border-left:4px solid var(--accent)">
-            <strong>🔗 ${linkifyEsc(l.title)}</strong>
+          <div class="card" style="border-left:4px solid var(--accent)" onclick="markItemAsSeen('links',${jsArg(id)}); this.querySelector('.green-dot-inline')?.remove();">
+            <strong>${unseen ? '<span class="green-dot-inline"></span>' : ''}🔗 ${linkifyEsc(l.title)}</strong>
             <p class="preline" style="font-size:12px; color:var(--muted); margin:4px 0;">${linkifyEsc(l.description || '')}</p>
-            <a href="${esc(l.url)}" target="_blank" style="color:var(--accent); font-size:13px; font-weight:bold; display:inline-block; margin-top:4px;">Open Link →</a>
-            ${currentUser?.isCO ? `<button class="delete-inline-btn" onclick="deleteItemLive(${jsArg('shared_links/' + id)}, 'Link')">Delete</button>` : ''}
+            <a href="${esc(l.url)}" target="_blank" onclick="markItemAsSeen('links',${jsArg(id)})" style="color:var(--accent); font-size:13px; font-weight:bold; display:inline-block; margin-top:4px;">Open Link →</a>
+            ${currentUser?.isCO ? `<button class="delete-inline-btn" onclick="event.stopPropagation(); deleteItemLive(${jsArg('shared_links/' + id)}, 'Link')">Delete</button>` : ''}
           </div>
         `;
       });
@@ -4880,12 +5411,11 @@ window.deleteItemLive = function(dbNodePath, itemLabel) {
   }
 };
 
-// ==================== CONTACT CENTER ====================
+// ==================== CONTACT CENTER (WITH REAL-TIME INNER GREEN DOTS) ====================
 window.showContact = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
   currentScreenName = "contact";
-  if($('dot_contact')) $('dot_contact').style.display = 'none';
   const showVipBtn = isUserVIP(currentUser);
 
   $('app').innerHTML = `
@@ -4895,14 +5425,16 @@ window.showContact = function(){
           <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
           <span>Contact Center</span>
           <div style="display:flex;gap:4px;">
-            ${showVipBtn ? `<button class="btn btn-vip btn-sm" onclick="openVIPChat()">👑 VIP Chat</button>` : ''}
+            ${showVipBtn ? `<button class="btn btn-vip btn-sm" onclick="openVIPChat()"><span class="green-dot-inline" id="dot_inner_vip_chat" style="display:none;"></span>👑 VIP Chat</button>` : ''}
             <button class="btn btn-success btn-sm" onclick="showCreateGroupScreen()">+ Make a Group</button>
           </div>
         </div>
       </header>
       <div class="main-content">
         <div style="display:flex;gap:8px;margin-bottom:12px;">
-          <button class="btn btn-danger" style="margin:0;flex:1;" onclick="openCOChat()">📞 CO Chat</button>
+          <button class="btn btn-danger" style="margin:0;flex:1;" onclick="openCOChat()">
+            <span class="green-dot-inline" id="dot_inner_co_chat" style="display:none;"></span>📞 CO Chat
+          </button>
           <button class="btn" style="margin:0;flex:1;" onclick="showFindUser()">🔍 Find New Friend</button>
         </div>
 
@@ -4918,13 +5450,14 @@ window.showContact = function(){
         </div>
 
         <div class="card">
-          <h3>📥 In Request (Incoming Requests)</h3>
+          <h3><span class="green-dot-inline" id="dot_inner_req" style="display:none;"></span>📥 In Request (Incoming Requests)</h3>
           <div id="reqList">Loading requests...</div>
         </div>
       </div>
     </div>
   `;
   loadFriends(); loadRequests(); loadGroupChats();
+  refreshIndicatorBadges();
 };
 
 function loadFriends(){
@@ -4957,13 +5490,15 @@ window.renderFilteredFriends = function() {
     container.innerHTML = '<div style="color:var(--muted); font-size:13px">No friends found.</div>';
     return;
   }
+  const unreadFriends = window._unreadState?.friends || {};
   list.forEach(f => {
+    const hasUnread = Boolean(unreadFriends[f.fid]);
     const row = document.createElement('div');
     row.className = 'card';
-    row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;cursor:pointer;';
+    row.style.cssText = `display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;cursor:pointer;${hasUnread ? 'border-left:4px solid #4caf50;' : ''}`;
     row.innerHTML = `
       <div style="flex:1;" id="fOpen_${esc(f.fid)}">
-        👤 <b>${esc(f.displayName)}</b> ${f.displayName !== f.baseName ? `<small style="color:var(--muted)">(${esc(f.baseName)})</small>` : ''}<br>
+        ${hasUnread ? '<span class="green-dot-inline"></span>' : ''}👤 <b>${esc(f.displayName)}</b> ${f.displayName !== f.baseName ? `<small style="color:var(--muted)">(${esc(f.baseName)})</small>` : ''}<br>
         <small style="color:var(--muted)">${esc(f.fid)}</small>
       </div>
       <button class="btn btn-secondary btn-sm" id="fRen_${esc(f.fid)}">✏️ Rename</button>
@@ -5003,9 +5538,12 @@ function loadRequests(){
       for(let from of Object.keys(snap.val())) {
         const uSnap = await get(ref(db, 'users/' + from));
         if(!uSnap.exists()) continue;
-        html += `<div class="card" style="display:flex; justify-content:space-between; align-items:center;">
-          <div><b>${esc(uSnap.val().name)}</b> <small>(${esc(from)})</small></div>
-          <button class="btn btn-success btn-sm" onclick="acceptReq(${jsArg(from)})">Approve</button>
+        html += `<div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-left:4px solid #4caf50;">
+          <div><span class="green-dot-inline"></span><b>${esc(uSnap.val().name)}</b> <small>(${esc(from)})</small></div>
+          <div style="display:flex;gap:4px;">
+            <button class="btn btn-success btn-sm" onclick="acceptReq(${jsArg(from)})">Approve</button>
+            <button class="btn btn-danger btn-sm" onclick="declineReq(${jsArg(from)})">✕</button>
+          </div>
         </div>`;
       }
     } else html = '<div style="color:var(--muted); font-size:13px">No incoming requests.</div>';
@@ -5061,6 +5599,11 @@ window.acceptReq = async function(from){
   toast('Request approved!');
 };
 
+window.declineReq = async function(from){
+  await remove(ref(db, 'requests/' + currentUser.serial + '/' + from));
+  toast('Request declined.');
+};
+
 // ==================== MESSAGE LONG PRESS HELPER ====================
 function renderChatMessageBubble(container, msgObj, displaySender, isMe, canDelete, dbPath) {
   const wrap = document.createElement('div');
@@ -5095,7 +5638,9 @@ function renderChatMessageBubble(container, msgObj, displaySender, isMe, canDele
 // ==================== 1-TO-1 CHAT ====================
 window.openChat = function(fid, friendName){
   clearScreenListeners();
+  currentScreenName = "chat_1to1";
   const chatId = [currentUser.serial, fid].sort().join('_');
+  markChatSeen('seenChats', chatId);
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showContact()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>${esc(friendName)}</span><span></span></div></header>
@@ -5107,6 +5652,7 @@ window.openChat = function(fid, friendName){
     </div>
   `;
   trackUnsub(onValue(ref(db, 'chats/' + chatId), snap=>{
+    markChatSeen('seenChats', chatId);
     const box = $('chatBox');
     if (!box) return;
     box.innerHTML = '';
@@ -5124,34 +5670,41 @@ window.sendMsg = async function(chatId){
   const el = $('chatInput');
   const txt = el.value.trim(); if(!txt) return;
   await push(ref(db, 'chats/' + chatId), { from: currentUser.serial, text: txt, time: Date.now() });
-  await set(ref(db, 'indicators/chats'), { timestamp: Date.now() });
   el.value = '';
   autoResizeChatTextarea(el);
 };
 
 // ==================== GROUPS ====================
+window.renderGroupChatsList = function() {
+  const container = $('groupChatList');
+  if (!container) return;
+  const groupsData = window._myGroupsCache || {};
+  const unreadGroups = window._unreadState?.groups || {};
+  let html = '';
+  Object.entries(groupsData).forEach(([groupId, gData]) => {
+    if(gData.members && gData.members[currentUser.serial]) {
+      const hasUnread = Boolean(unreadGroups[groupId]);
+      html += `
+        <div class="card" style="background:var(--bg); display:flex; justify-content:space-between; align-items:center; ${hasUnread ? 'border-left:4px solid #4caf50;' : ''}">
+          <div onclick="openGroupChat(${jsArg(groupId)})" style="cursor:pointer; flex:1;">
+            ${hasUnread ? '<span class="green-dot-inline"></span>' : ''}<strong>💬 ${esc(gData.name)}</strong>
+            <div class="preline" style="font-size:11px;color:var(--muted);">${linkifyEsc(gData.description || '')}</div>
+          </div>
+          ${(gData.creator === currentUser.serial || currentUser.isCO) ? 
+            `<button class="btn btn-danger btn-sm" onclick="deleteGroupEngine(${jsArg(groupId)})">Delete</button>` : ''
+          }
+        </div>
+      `;
+    }
+  });
+  if(!html) html = '<div style="color:var(--muted); font-size:13px">You are not in any group.</div>';
+  container.innerHTML = html;
+};
+
 function loadGroupChats(){
   trackUnsub(onValue(ref(db, 'groups'), snap => {
-    let html = '';
-    if(snap.exists()){
-      Object.entries(snap.val()).forEach(([groupId, gData]) => {
-        if(gData.members && gData.members[currentUser.serial]) {
-          html += `
-            <div class="card" style="background:var(--bg); display:flex; justify-content:space-between; align-items:center;">
-              <div onclick="openGroupChat(${jsArg(groupId)})" style="cursor:pointer; flex:1;">
-                <strong>💬 ${esc(gData.name)}</strong>
-                <div class="preline" style="font-size:11px;color:var(--muted);">${linkifyEsc(gData.description || '')}</div>
-              </div>
-              ${(gData.creator === currentUser.serial || currentUser.isCO) ? 
-                `<button class="btn btn-danger btn-sm" onclick="deleteGroupEngine(${jsArg(groupId)})">Delete</button>` : ''
-              }
-            </div>
-          `;
-        }
-      });
-    }
-    if(!html) html = '<div style="color:var(--muted); font-size:13px">You are not in any group.</div>';
-    if($('groupChatList')) $('groupChatList').innerHTML = html;
+    window._myGroupsCache = snap.exists() ? snap.val() : {};
+    renderGroupChatsList();
   }));
 }
 
@@ -5210,6 +5763,8 @@ function isGroupAdmin(gData, serial) {
 
 window.openGroupChat = async function(groupId){
   clearScreenListeners();
+  currentScreenName = "chat_group";
+  markChatSeen('seenGroupChats', groupId);
   const gSnap = await get(ref(db, 'groups/' + groupId));
   if (!gSnap.exists()) return showContact();
   const gData = gSnap.val();
@@ -5241,6 +5796,7 @@ window.openGroupChat = async function(groupId){
   `;
 
   trackUnsub(onValue(ref(db, 'group_chats/' + groupId), snap=>{
+    markChatSeen('seenGroupChats', groupId);
     const box = $('chatBox');
     if (!box) return;
     box.innerHTML = '';
@@ -5371,7 +5927,6 @@ window.sendGroupMsg = async function(groupId){
   const el = $('groupChatInput');
   const txt = el.value.trim(); if(!txt) return;
   await push(ref(db, 'group_chats/' + groupId), { from: currentUser.serial, senderName: currentUser.name, text: txt, time: Date.now() });
-  await set(ref(db, 'indicators/group_chats'), { timestamp: Date.now() });
   el.value = '';
   autoResizeChatTextarea(el);
 };
@@ -5379,6 +5934,8 @@ window.sendGroupMsg = async function(groupId){
 // ==================== CO CHAT ====================
 window.openCOChat = function(){
   clearScreenListeners();
+  currentScreenName = "co_chat";
+  markChatSeen('seenCOChat');
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showContact()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>CO Chat (Direct to All COs)</span><span></span></div></header>
@@ -5390,6 +5947,7 @@ window.openCOChat = function(){
     </div>
   `;
   trackUnsub(onValue(ref(db, 'co_messages/' + currentUser.serial), snap=>{
+    markChatSeen('seenCOChat');
     const box = $('chatBox');
     if (!box) return;
     box.innerHTML = '';
@@ -5407,7 +5965,6 @@ window.sendMsgToCO = async function(){
   const el = $('coChatInput');
   const txt = el.value.trim(); if(!txt) return;
   await push(ref(db, 'co_messages/' + currentUser.serial), { sender: currentUser.serial, text: txt, time: Date.now(), userName: currentUser.name });
-  await set(ref(db, 'indicators/co_messages'), { timestamp: Date.now() });
   el.value = '';
   autoResizeChatTextarea(el);
 };
@@ -5416,6 +5973,8 @@ window.sendMsgToCO = async function(){
 window.openVIPChat = function() {
   if (!isUserVIP(currentUser)) return toast('Exclusive for VIP members only!');
   clearScreenListeners();
+  currentScreenName = "vip_chat";
+  markChatSeen('seenVIPChat');
   $('app').innerHTML = `
     <div class="screen active">
       <header>
@@ -5456,6 +6015,7 @@ window.openVIPChat = function() {
   }));
 
   trackUnsub(onValue(ref(db, 'vip_chat/messages'), snap => {
+    markChatSeen('seenVIPChat');
     const box = $('chatBox');
     if (!box) return;
     box.innerHTML = '';
@@ -5526,6 +6086,7 @@ window.convertVIPTicketToScore = async function() {
     vipTickets: u.vipTickets - 1,
     score: (u.score || 0) + 100
   });
+  await recordVIPTaskEvents(currentUser.serial, { use_vip_ticket: 1 });
   playCustomSound('purchase');
   closeModal();
   toast('1 VIP Ticket converted to +100 Score!');
@@ -5544,6 +6105,7 @@ window.transferVIPTicket = async function() {
   const tgt = targetSnap.val();
   await update(ref(db, 'users/' + currentUser.serial), { vipTickets: me.vipTickets - 1 });
   await update(ref(db, 'users/' + target), { vipTickets: (tgt.vipTickets || 0) + 1 });
+  await recordVIPTaskEvents(currentUser.serial, { transfer_vip_ticket: 1 });
   playCustomSound('purchase');
   closeModal();
   toast(`1 VIP Ticket transferred to ${tgt.name}!`);
@@ -5584,7 +6146,7 @@ window.showCOPanel = function(){
           <div class="nav-btn" onclick="coManageLuckySpin()"><div class="icon">🎡</div><div class="label">Lucky Spin Setup</div></div>
           <div class="nav-btn" onclick="openLiveArena()"><div class="icon">🏟️</div><div class="label">Live Arena</div></div>
           <div class="nav-btn" onclick="coManageVIP()"><div class="icon">👑</div><div class="label">VIP Control & Tasks</div></div>
-          <div class="nav-btn" onclick="coAddYourChoiceUp()"><div class="icon">🛒</div><div class="label">Add Your Choice Up</div></div>
+          <div class="nav-btn" onclick="coAddYourChoiceUp()"><div class="indicator-dot green" id="dot_inner_co_up"></div><div class="icon">🛒</div><div class="label">Add Your Choice Up</div></div>
           <div class="nav-btn" onclick="coAddQuest()"><div class="icon">📚</div><div class="label">Add Quest</div></div>
           <div class="nav-btn" onclick="coAddLiveBattle()"><div class="icon">⚔️</div><div class="label">Mega Battle</div></div>
           <div class="nav-btn" onclick="coAddTFBattle()"><div class="icon">⚖️</div><div class="label">T/F Battle</div></div>
@@ -5592,7 +6154,7 @@ window.showCOPanel = function(){
           <div class="nav-btn" onclick="coAddSpecialZone()"><div class="icon">✒️</div><div class="label">Special Zone</div></div>
           <div class="nav-btn" onclick="coAddPoll()"><div class="icon">📊</div><div class="label">Add Poll</div></div>
           <div class="nav-btn" onclick="coManagePractice()"><div class="icon">🏋️</div><div class="label">Practice Ground</div></div>
-          <div class="nav-btn" onclick="coContactMembers()"><div class="icon">💬</div><div class="label">Contact Member</div></div>
+          <div class="nav-btn" onclick="coContactMembers()"><div class="indicator-dot green" id="dot_inner_co_contact"></div><div class="icon">💬</div><div class="label">Contact Member</div></div>
           <div class="nav-btn" onclick="coAddContent()"><div class="icon">✍️</div><div class="label">Notice & Lit</div></div>
           <div class="nav-btn" onclick="coShareLinkScreen()"><div class="icon">🔗</div><div class="label">Share URL Link</div></div>
           <div class="nav-btn" onclick="coManageUsers()"><div class="icon">👥</div><div class="label">All Members (7 Sort)</div></div>
@@ -5622,12 +6184,13 @@ window.showCOPanel = function(){
           <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['paper_tests','paper_submissions'], 'All Paper Tests')">🗑️ Delete All Paper Tests</button>
           <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['special_questions','special_answers','elder_fight_room'], 'All Special Zone Questions')">🗑️ Delete All Special Zone Questions</button>
           <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['vip_tasks'], 'All VIP Tasks')">🗑️ Delete All VIP Tasks</button>
-        <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['lucky_spin/logs'], 'All Spin History')">🗑️ Delete All Spin History</button>
+          <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['lucky_spin/logs'], 'All Spin History')">🗑️ Delete All Spin History</button>
         </div>
       </div>
     </div>
   `;
   loadCOSearchCache();
+  refreshIndicatorBadges();
 };
 
 window.wipeDatabaseNodeCO = async function(nodes, label) {
@@ -5641,7 +6204,7 @@ window.wipeDatabaseNodeCO = async function(nodes, label) {
   toast(`🗑️ ${label} deleted successfully!`);
 };
 
-// ==================== CO: COST & NEGATIVE NUMBER CONTROL ====================
+// ==================== CO: COST, PRACTICE TICKET TIME & NEGATIVE CONTROL ====================
 window.coConfigControl = async function() {
   clearScreenListeners();
   currentScreenName = "co_config";
@@ -5653,7 +6216,7 @@ window.coConfigControl = async function() {
       <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>⚙️ Cost & Negative Control</span><span></span></div></header>
       <div class="main-content">
         <div class="card" style="border-left:5px solid var(--warning);">
-          <h3>💳 Serial & Password Change Charges</h3>
+          <h3>💳 Serial, Password & Practice Ticket Settings</h3>
           <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">1. Serial Change Cost (Magic Coins):</label>
           <input class="input" id="cfgSerCoins" type="number" value="${c.serialCostCoins}">
           <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">2. Serial Change Cost (VIP Tickets):</label>
@@ -5664,6 +6227,8 @@ window.coConfigControl = async function() {
           <input class="input" id="cfgPasTkts" type="number" value="${c.passCostTickets}">
           <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">5. Profile Update Charge (Score):</label>
           <input class="input" id="cfgProfCost" type="number" value="${c.profileEditCost}">
+          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;color:var(--success);">6. 🎟️ Practice Ground Ticket Time Limit (Minutes — 60 = 1 Hour):</label>
+          <input class="input" id="cfgPracTicketMins" type="number" min="1" value="${c.practiceTicketMinutes ?? 60}">
         </div>
 
         <div class="card" style="border-left:5px solid var(--accent2);">
@@ -5696,6 +6261,7 @@ window.saveCOConfigControl = async function() {
     passCostCoins: Math.max(0, parseInt($('cfgPasCoins').value) || 0),
     passCostTickets: Math.max(0, parseInt($('cfgPasTkts').value) || 0),
     profileEditCost: Math.max(0, parseInt($('cfgProfCost').value) || 0),
+    practiceTicketMinutes: Math.max(1, parseInt($('cfgPracTicketMins').value) || 60),
     globalNegativeEnabled: Boolean($('cfgNegEnabled').checked),
     allowNegativeScore: Boolean($('cfgAllowNegScore').checked),
     negativeMultiplier: Math.max(0, parseFloat($('cfgNegMult').value) || 0),
@@ -5728,6 +6294,7 @@ window.coManageLuckySpin = async function() {
           <option value="magic_coins" ${p.type==='magic_coins'?'selected':''}>Magic Coins (🪙)</option>
           <option value="vip_ticket" ${p.type==='vip_ticket'?'selected':''}>VIP Ticket (🎫)</option>
           <option value="spin_token" ${p.type==='spin_token'?'selected':''}>Spin Token (🎡)</option>
+          <option value="practice_ticket" ${p.type==='practice_ticket'?'selected':''}>Practice Ground Ticket (🎟️)</option>
           <option value="custom" ${p.type==='custom'?'selected':''}>Custom Gift (Text)</option>
         </select>
         <input class="input" id="lsAmt_${i}" type="number" value="${p.amount || 0}" placeholder="Amount" style="margin:0;width:100px;">
@@ -5785,24 +6352,31 @@ window.saveCOLuckySpinPrizes = async function() {
   toast('🎡 Lucky Spin prizes saved!');
 };
 
-// ==================== CO: VIP CONTROL & VIP TASK POOL ====================
+// ==================== CO: VIP CONTROL & ALL 14 VIP TASK TYPES ====================
 window.coManageVIP = function() {
   clearScreenListeners();
   currentScreenName = "co_vip";
+
+  const typeOptsHtml = Object.entries(VIP_TASK_DEFS).map(([key, def]) =>
+    `<option value="${key}">${def.icon} ${esc(def.label)}</option>`
+  ).join('');
+
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>👑 VIP Control & Tasks</span><span></span></div></header>
       <div class="main-content">
         <div class="card" style="border-left:5px solid var(--vip);">
-          <h3 style="color:var(--vip);">📌 Add VIP Loop Task (Collect Score / Magic Coins)</h3>
-          <p style="font-size:11px;color:var(--muted);margin:4px 0;">নিয়ম: এখানে অনেকগুলো টাস্ক যোগ করা যাবে। VIP ইউজাররা এক সাথে সর্বোচ্চ ৩টি টাস্ক দেখতে পাবে; একটি ক্লেইম করলে লুপের মতো নতুন টাস্ক (0 প্রগ্রেস থেকে) আসবে এবং প্রতিদিন রিপ্লেস হবে।</p>
+          <h3 style="color:var(--vip);">📌 Add VIP Loop Task (All 14 Types)</h3>
+          <p style="font-size:11px;color:var(--muted);margin:4px 0;">নিয়ম: নিচের ড্রপডাউন থেকে যেকোনো টাস্ক সিলেক্ট করে Target Number (?) দিন। VIP-দের প্রগ্রেস বারে ও টাইটেলে <b>?</b>-এর জায়গায় সেই সংখ্যাটি দেখাবে।</p>
           <label style="font-size:12px;font-weight:bold;margin-top:6px;display:block;">Task Type:</label>
-          <select class="input" id="vipTaskType">
-            <option value="collect_score">⭐ Collect Score</option>
-            <option value="collect_coins">🪙 Collect Magic Coins</option>
+          <select class="input" id="vipTaskType" onchange="updateVIPTaskBuilderPreview()">
+            ${typeOptsHtml}
           </select>
-          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">Target Amount (Score or Magic Coins required):</label>
-          <input class="input" id="vipTaskTarget" type="number" min="1" value="100" placeholder="e.g. 100">
+          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">Target Amount (? এর মান):</label>
+          <input class="input" id="vipTaskTarget" type="number" min="1" value="5" placeholder="e.g. 5" oninput="updateVIPTaskBuilderPreview()">
+          <div id="vipTaskPreviewBanner" style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--bg);font-size:12px;color:var(--vip);font-weight:bold;">
+            Preview: ⭐ Collect 5 Score
+          </div>
           <div style="display:flex;gap:8px;margin-top:8px;">
             <div style="flex:1;">
               <label style="font-size:11px;font-weight:bold;">🎡 Reward Spin Tokens:</label>
@@ -5813,7 +6387,7 @@ window.coManageVIP = function() {
               <input class="input" id="vipTaskRewardTicket" type="number" min="0" value="0" style="margin-top:4px;">
             </div>
           </div>
-          <input class="input" id="vipTaskTitle" placeholder="Custom Title (optional — auto-generated if empty)">
+          <input class="input" id="vipTaskTitle" placeholder="Custom Title (optional — use ? for number, or leave blank)" oninput="updateVIPTaskBuilderPreview()">
           <textarea class="input" id="vipTaskDesc" rows="3" placeholder="Optional Task Details / Note (*bold* / _italic_)"></textarea>
           <button class="btn btn-vip" onclick="saveVIPTaskCO()">➕ Add VIP Task to Loop Pool</button>
           <div id="coVipTasksList" style="margin-top:12px;">Loading...</div>
@@ -5828,6 +6402,7 @@ window.coManageVIP = function() {
       </div>
     </div>
   `;
+  updateVIPTaskBuilderPreview();
 
   trackUnsub(onValue(ref(db, 'vip_tasks'), snap => {
     const box = $('coVipTasksList');
@@ -5836,12 +6411,12 @@ window.coManageVIP = function() {
     const pool = normalizeVIPPool(snap.val());
     let html = `<h4 style="font-size:13px;margin-bottom:6px;">📋 VIP Task Loop Pool (${pool.length} tasks):</h4>`;
     pool.forEach((t, i) => {
-      const typeLabel = t.taskType === 'collect_coins' ? '🪙 Collect Magic Coins' : '⭐ Collect Score';
+      const meta = getVIPTaskMeta(t.taskType);
       html += `
         <div class="card" style="background:var(--bg);margin-bottom:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <div>
-              <small style="color:var(--vip);font-weight:bold;">#${i + 1} • ${typeLabel}</small><br>
+              <small style="color:var(--vip);font-weight:bold;">#${i + 1} • ${meta.icon} ${esc(meta.unit)}</small><br>
               <b class="preline">${linkifyEsc(t.title)}</b>
             </div>
             <button class="btn btn-danger btn-sm" onclick="deleteVIPTaskCO(${jsArg(t.poolId)})">Delete</button>
@@ -5862,22 +6437,29 @@ window.coManageVIP = function() {
   }));
 };
 
+window.updateVIPTaskBuilderPreview = function() {
+  const el = $('vipTaskPreviewBanner');
+  if (!el) return;
+  const t = $('vipTaskType')?.value || 'collect_score';
+  const target = Math.max(1, parseInt($('vipTaskTarget')?.value || '1', 10) || 1);
+  const custom = ($('vipTaskTitle')?.value || '').trim();
+  const meta = getVIPTaskMeta(t);
+  el.textContent = `Preview: ${meta.icon} ${formatVIPTaskTitle(custom, t, target)}`;
+};
+
 window.saveVIPTaskCO = async function() {
-  const taskType = $('vipTaskType')?.value === 'collect_coins' ? 'collect_coins' : 'collect_score';
+  const rawType = $('vipTaskType')?.value || 'collect_score';
+  const taskType = VIP_TASK_DEFS[rawType] ? rawType : 'collect_score';
   const targetAmount = Math.max(1, parseInt($('vipTaskTarget')?.value || '0', 10) || 0);
   const rewardSpinTokens = Math.max(0, parseInt($('vipTaskRewardSpin')?.value || '0', 10) || 0);
   const rewardVipTickets = Math.max(0, parseInt($('vipTaskRewardTicket')?.value || '0', 10) || 0);
-  let title = ($('vipTaskTitle')?.value || '').trim();
+  const customRaw = ($('vipTaskTitle')?.value || '').trim();
+  const title = formatVIPTaskTitle(customRaw, taskType, targetAmount);
   const desc = ($('vipTaskDesc')?.value || '').trim();
 
   if (targetAmount <= 0) return toast('Enter a valid target amount!');
   if (rewardSpinTokens === 0 && rewardVipTickets === 0) {
     return toast('Set at least 1 Spin Token or VIP Ticket reward!');
-  }
-  if (!title) {
-    title = taskType === 'collect_coins'
-      ? `Collect ${targetAmount} Magic Coins`
-      : `Collect ${targetAmount} Score`;
   }
 
   await push(ref(db, 'vip_tasks'), {
@@ -5893,6 +6475,7 @@ window.saveVIPTaskCO = async function() {
   await set(ref(db, 'indicators/vip_panel'), { timestamp: Date.now() });
   if ($('vipTaskTitle')) $('vipTaskTitle').value = '';
   if ($('vipTaskDesc')) $('vipTaskDesc').value = '';
+  updateVIPTaskBuilderPreview();
   playCustomSound('purchase');
   toast('📌 VIP task added to loop pool!');
 };
@@ -5963,6 +6546,7 @@ window.toggleUserVIP = async function(serial, makeVip) {
       vipSince: Date.now(),
       vipTaskState: {
         lastDate: getLocalDateStr(),
+        rerollsUsedToday: 0,
         lastTrackedScore: u.score || 0,
         lastTrackedCoins: u.magicCoins || 0,
         nextPoolIdx: 0,
@@ -5995,6 +6579,7 @@ window.giveSpinTokenQuick = async function(serial) {
 // ==================== CO: ADD YOUR CHOICE UP & REQUESTS ====================
 window.coAddYourChoiceUp = function() {
   clearScreenListeners();
+  currentScreenName = "co_choice_up";
   window.coPendingQrDataUrl = '';
   $('app').innerHTML = `
     <div class="screen active">
@@ -6045,9 +6630,9 @@ window.coAddYourChoiceUp = function() {
     Object.entries(snap.val()).reverse().forEach(([rid, r]) => {
       let badgeColor = r.status === 'approved' ? 'var(--success)' : (r.status === 'rejected' ? 'var(--accent2)' : 'var(--warning)');
       html += `
-        <div class="card" style="background:var(--bg);margin-bottom:8px;">
+        <div class="card" style="background:var(--bg);margin-bottom:8px;${r.status === 'pending' ? 'border-left:4px solid #4caf50;' : ''}">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <b>${esc(r.userName || r.serial)} (${esc(r.serial)})</b>
+            <b>${r.status === 'pending' ? '<span class="green-dot-inline"></span>' : ''}${esc(r.userName || r.serial)} (${esc(r.serial)})</b>
             <span class="status-tag" style="background:${badgeColor};">${esc((r.status || 'pending').toUpperCase())}</span>
           </div>
           <div style="font-size:12px;margin:4px 0;">Pack: <b>${esc(r.packTitle)}</b> | ${r.packType === 'mrp' ? 'MRP: ' + esc(r.mrp) : '🪙 Coins: ' + r.magicCoins}</div>
@@ -6168,6 +6753,7 @@ window.handleChoiceUpRequest = async function(rid, approve) {
           return toast('This user does not have enough Magic Coins!');
         }
         await update(uRef, { magicCoins: curCoins - r.magicCoins });
+        await recordVIPTaskEvents(r.serial, { use_magic_coin: 1 });
       }
     }
     await update(ref(db, `your_choice_up_requests/${rid}`), { status: 'approved', reviewedAt: Date.now() });
@@ -6234,6 +6820,7 @@ window.openCOMemberDetailPage = async function(serial) {
           <div><b>Score:</b> <b id="scr_${esc(u.serial)}">${u.score || 0}</b></div>
           <div><b>Magic Coins:</b> <b id="mc_${esc(u.serial)}">🪙 ${u.magicCoins || 0}</b></div>
           <div><b>Spin Tokens:</b> <b id="st_${esc(u.serial)}">🎡 ${u.vipSpinTokens || 0}</b></div>
+          <div><b>Practice Ground Tickets:</b> <b id="ptkt_${esc(u.serial)}">🎟️ ${u.practiceTickets || 0}</b></div>
           <div><b>Entry / Creation Date:</b> ${fmtDate(u.createdAt)}</div>
           <div><b>Last Active:</b> ${fmtDate(u.lastActive)}</div>
           <div><b>Mobile Number:</b> ${esc(u.mobile || '-')}</div>
@@ -6277,12 +6864,41 @@ function renderMemberActionControlsHTML(u) {
       }
       <button class="btn btn-vip" onclick="openCOValueModal(${jsArg(s)})">Value</button>
       <button class="btn btn-success" onclick="giveVIPTicketToUser(${jsArg(s)})">🎫 +1 VIP Ticket</button>
+      <button class="btn btn-success" onclick="givePracticeTicketsCO(${jsArg(s)},${jsArg(u.name)})">🎟️ Practice Ticket</button>
       <button class="btn btn-vip" onclick="giveSpinTokensCO(${jsArg(s)},${jsArg(u.name)})">🎡 Spin Token</button>
       <button class="btn btn-warning" onclick="giveMagicCoinsCO(${jsArg(s)},${jsArg(u.name)})">🪙 Magic Coins</button>
       <button class="btn btn-danger" onclick="executePermanentDeleteUser(${jsArg(s)},${jsArg(u.name)})">Delete Account</button>
     </div>
   `;
 }
+
+window.givePracticeTicketsCO = async function(serial, name = '') {
+  const snap = await get(ref(db, 'users/' + serial));
+  if (!snap.exists()) return toast('User not found!');
+  const u = snap.val();
+  showModal(`
+    <h3>🎟️ Practice Ground Tickets (${esc(name || u.name)})</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;">Current Practice Tickets: <b>🎟️ ${u.practiceTickets || 0}</b></p>
+    <input class="input" id="manualPracTicketInp" type="number" value="1" placeholder="e.g., 1, 3 or -1">
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn btn-success" style="margin:0;" onclick="confirmGivePracticeTicketsCO(${jsArg(serial)})">Apply Tickets</button>
+      <button class="btn btn-secondary" style="margin:0;" onclick="closeModal()">Cancel</button>
+    </div>
+  `);
+};
+
+window.confirmGivePracticeTicketsCO = async function(serial) {
+  const amt = parseInt(($('manualPracTicketInp')?.value || '').trim(), 10);
+  if (isNaN(amt) || amt === 0) return toast('Enter a valid number!');
+  const snap = await get(ref(db, 'users/' + serial));
+  if (!snap.exists()) return closeModal();
+  const next = Math.max(0, (snap.val().practiceTickets || 0) + amt);
+  await update(ref(db, 'users/' + serial), { practiceTickets: next });
+  if ($(`ptkt_${serial}`)) $(`ptkt_${serial}`).textContent = currentScreenName === 'co_member_detail' ? `🎟️ ${next}` : `${next}`;
+  playCustomSound(amt > 0 ? 'purchase' : 'point_cut');
+  closeModal();
+  toast(`Practice Tickets updated: ${next}`);
+};
 
 window.customScoreAdjustCO = async function(serial, isSelfCO = false) {
   const snap = await get(ref(db, 'users/' + serial));
@@ -6390,16 +7006,19 @@ window.coManageUsers = function(sortType){
       const userSentMsgs = msgs.filter(m => m.sender === serial);
       const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
       const hasMessagedCO = userSentMsgs.length > 0;
+      const isUnreadCO = Boolean(window._unreadState?.coThreads?.[serial]);
       users.push({
         ...u,
         coMsgCount: userSentMsgs.length,
         hasMessagedCO,
+        isUnreadCO,
         lastMsgTime: lastMsg ? (lastMsg.time || 0) : 0
       });
     });
 
     const tagWeight = { "CO": 4, "Plus-Member": 3, "Elder": 2, "Member": 1 };
     users.sort((a, b) => {
+      if (a.isUnreadCO !== b.isUnreadCO) return a.isUnreadCO ? -1 : 1;
       if (a.hasMessagedCO !== b.hasMessagedCO) return a.hasMessagedCO ? -1 : 1;
       if (a.hasMessagedCO && b.hasMessagedCO && a.lastMsgTime !== b.lastMsgTime) return b.lastMsgTime - a.lastMsgTime;
 
@@ -6432,10 +7051,10 @@ window.coManageUsers = function(sortType){
       const tag = getUserTag(u);
       const relevantDate = (coSortFormat === 'active_desc' || coSortFormat === 'active_asc') ? fmtDate(u.lastActive) : fmtDate(u.createdAt);
       html += `
-        <div class="card" style="border-left: 5px solid ${u.hasMessagedCO ? '#4caf50' : (u.isBlocked ? 'var(--accent2)' : 'var(--accent)')}">
+        <div class="card" style="border-left: 5px solid ${u.isUnreadCO ? '#4caf50' : (u.isBlocked ? 'var(--accent2)' : 'var(--accent)')}">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <div>
-              ${u.hasMessagedCO ? `<span class="green-dot-inline"></span>` : ''}
+              ${u.isUnreadCO ? `<span class="green-dot-inline"></span>` : ''}
               <strong>${esc(u.name)}</strong>
               ${u.hasMessagedCO ? `<span class="status-tag" style="background:#4caf50;">Msg: ${u.coMsgCount}</span>` : ''}
             </div>
@@ -6445,7 +7064,7 @@ window.coManageUsers = function(sortType){
             </div>
           </div>
           <div style="font-size:11px;color:var(--muted);margin:4px 0 8px 0;">
-            Serial: <span class="copyable">${esc(u.serial)}</span> | Date: ${relevantDate} | Score: <b id="scr_${esc(u.serial)}">${u.score || 0}</b> | 🪙 <b id="mc_${esc(u.serial)}">${u.magicCoins || 0}</b> | 🎡 <b id="st_${esc(u.serial)}">${u.vipSpinTokens || 0}</b>
+            Serial: <span class="copyable">${esc(u.serial)}</span> | Date: ${relevantDate} | Score: <b id="scr_${esc(u.serial)}">${u.score || 0}</b> | 🪙 <b id="mc_${esc(u.serial)}">${u.magicCoins || 0}</b> | 🎡 <b id="st_${esc(u.serial)}">${u.vipSpinTokens || 0}</b> | 🎟️ <b id="ptkt_${esc(u.serial)}">${u.practiceTickets || 0}</b>
           </div>
           ${renderMemberActionControlsHTML(u)}
         </div>
@@ -6938,14 +7557,16 @@ window.publishMegaBattleExamEngine = async function() {
       });
     }
     if(!parsedQuestions.length) throw new Error();
+    const nowTs = Date.now();
     await push(ref(db, 'battles'), {
       title, tag,
       durationMs: dur.totalMs,
       durationMinutes: Math.max(1, Math.round(dur.totalSecs / 60)),
-      endTimestamp: Date.now() + dur.totalMs,
-      questions: parsedQuestions, createdAt: Date.now()
+      endTimestamp: nowTs + dur.totalMs,
+      questions: parsedQuestions, createdAt: nowTs
     });
-    await set(ref(db, 'indicators/live_battles'), { timestamp: Date.now() });
+    await set(ref(db, 'indicators/live_battles'), { timestamp: nowTs });
+    await set(ref(db, 'indicators/mega_battle'), { timestamp: nowTs });
     handlePushNotification("New Mega Battle!", title);
     toast('Mega Battle published live!'); showCOPanel();
   } catch(e) { alert('❌ Invalid question format!'); }
@@ -7025,14 +7646,16 @@ window.publishTFBattle = async function() {
       });
     }
     if (!qs.length) throw new Error();
+    const nowTs = Date.now();
     await push(ref(db, 'tf_battles'), {
       title: `T/F Battle (${dur.displayStr})`,
       questions: qs,
       durationMs: dur.totalMs,
-      endTimestamp: Date.now() + dur.totalMs,
-      createdAt: Date.now()
+      endTimestamp: nowTs + dur.totalMs,
+      createdAt: nowTs
     });
-    await set(ref(db, 'indicators/live_battles'), { timestamp: Date.now() });
+    await set(ref(db, 'indicators/live_battles'), { timestamp: nowTs });
+    await set(ref(db, 'indicators/tf_battle'), { timestamp: nowTs });
     toast('T/F Battle published!'); showCOPanel();
   } catch (e) { alert('❌ Invalid format!'); }
 };
@@ -7153,14 +7776,16 @@ window.publishPaperTest = async function() {
       });
     }
     if (!qs.length) throw new Error();
+    const nowTs = Date.now();
     await push(ref(db, 'paper_tests'), {
       title,
       durationStr: examDur.colonStr,
       questions: qs,
-      endTimestamp: Date.now() + liveDur.totalMs,
-      createdAt: Date.now()
+      endTimestamp: nowTs + liveDur.totalMs,
+      createdAt: nowTs
     });
-    await set(ref(db, 'indicators/live_battles'), { timestamp: Date.now() });
+    await set(ref(db, 'indicators/live_battles'), { timestamp: nowTs });
+    await set(ref(db, 'indicators/paper_test'), { timestamp: nowTs });
     toast('Paper Test published live!');
     showCOPanel();
   } catch (e) { alert('❌ Invalid format! Check MCQ or VSAQ syntax.'); }
@@ -7204,9 +7829,12 @@ window.saveSpecialZoneQ = async function() {
   const points = parseInt($('spQPos').value) || 0;
   const negative = parseInt($('spQNeg').value) || 0;
   if (!question || !answer) return toast('Provide question and answer!');
+  const nowTs = Date.now();
   const node = target === 'fight_room' ? 'elder_fight_room' : `special_questions/${target}`;
-  await push(ref(db, node), { type, question, answer, options, points, negative, createdAt: Date.now() });
-  await set(ref(db, 'indicators/special_zone'), { timestamp: Date.now() });
+  const subInd = target === 'fight_room' ? 'special_fight_room' : `special_${target}`;
+  await push(ref(db, node), { type, question, answer, options, points, negative, createdAt: nowTs });
+  await set(ref(db, 'indicators/special_zone'), { timestamp: nowTs });
+  await set(ref(db, `indicators/${subInd}`), { timestamp: nowTs });
   toast('Special Zone question published!');
   showCOPanel();
 };
@@ -7232,8 +7860,9 @@ window.saveNewPoll = async function() {
   const question = $('pollQ').value.trim();
   const options = $('pollOpts').value.split(';').map(s=>s.trim()).filter(Boolean);
   if (!question || options.length < 2) return toast('Enter question and at least 2 options separated by (;)!');
-  await push(ref(db, 'polls'), { question, options, createdAt: Date.now() });
-  await set(ref(db, 'indicators/polls'), { timestamp: Date.now() });
+  const nowTs = Date.now();
+  await push(ref(db, 'polls'), { question, options, createdAt: nowTs });
+  await set(ref(db, 'indicators/polls'), { timestamp: nowTs });
   handlePushNotification("New Poll!", question);
   toast('Poll published!');
   showCOPanel();
@@ -7325,8 +7954,9 @@ window.publishPracticeSet = async function() {
       });
     }
     if (!qs.length) throw new Error();
-    await push(ref(db, 'practice_sets'), { title, questions: qs, createdAt: Date.now() });
-    await set(ref(db, 'indicators/practice_ground'), { timestamp: Date.now() });
+    const nowTs = Date.now();
+    await push(ref(db, 'practice_sets'), { title, questions: qs, createdAt: nowTs });
+    await set(ref(db, 'indicators/practice_ground'), { timestamp: nowTs });
     toast('Practice set published!');
     showCOPanel();
   } catch (e) { alert('❌ Invalid format!'); }
@@ -7356,7 +7986,9 @@ window.saveSharedLink = async function() {
   const description = $('lnDesc').value.trim();
   if(!title || !url) return toast('Title and URL are required!');
   if(!isValidURL(url)) return toast('Enter a valid URL (with https://)!');
-  await push(ref(db, 'shared_links'), { title, url, description, createdAt: Date.now() });
+  const nowTs = Date.now();
+  await push(ref(db, 'shared_links'), { title, url, description, createdAt: nowTs });
+  await set(ref(db, 'indicators/links'), { timestamp: nowTs });
   toast('Link published!');
   showCOPanel();
 };
@@ -7438,8 +8070,9 @@ window.saveBoardNotice = async function() {
   const text = $('boardNoticeT').value.trim();
   const lastDate = $('boardNoticeD').value || '';
   if(!text) return toast('Enter notice text!');
-  await push(ref(db, 'notice_board_items'), { text, lastDate, createdAt: Date.now() });
-  await set(ref(db, 'indicators/notice_board'), { timestamp: Date.now() });
+  const nowTs = Date.now();
+  await push(ref(db, 'notice_board_items'), { text, lastDate, createdAt: nowTs });
+  await set(ref(db, 'indicators/notice_board'), { timestamp: nowTs });
   handlePushNotification("Notice Board Update", text);
   $('boardNoticeT').value = '';
   $('boardNoticeD').value = '';
@@ -7456,8 +8089,9 @@ window.saveCOLiterature = async function(){
   const title = $('cTitle').value.trim();
   const desc = $('cDesc').value.trim();
   if(!title || !desc) return toast('Fill all fields!');
-  await push(ref(db, 'literature'), { title, desc, authorName: 'CO', createdAt: Date.now() });
-  await set(ref(db, 'indicators/literature'), { timestamp: Date.now() });
+  const nowTs = Date.now();
+  await push(ref(db, 'literature'), { title, desc, authorName: 'CO', createdAt: nowTs });
+  await set(ref(db, 'indicators/literature'), { timestamp: nowTs });
   handlePushNotification("New Literature", title);
   toast('Literature published!');
   showCOPanel();
@@ -7488,6 +8122,7 @@ window.promoteToCO = async function(){
 
 window.coContactMembers = function() {
   clearScreenListeners();
+  currentScreenName = "co_contact_members";
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Contact Member List</span><span></span></div></header>
@@ -7497,14 +8132,22 @@ window.coContactMembers = function() {
   trackUnsub(onValue(ref(db, 'co_messages'), snap => {
     let html = '';
     if(snap.exists()){
-      Object.entries(snap.val()).forEach(([userSerial, msgs]) => {
+      const threads = Object.entries(snap.val());
+      threads.sort((a, b) => {
+        const ua = Boolean(window._unreadState?.coThreads?.[a[0]]);
+        const ub = Boolean(window._unreadState?.coThreads?.[b[0]]);
+        if (ua !== ub) return ua ? -1 : 1;
+        return 0;
+      });
+      threads.forEach(([userSerial, msgs]) => {
         let msgArr = Object.values(msgs);
         let lastMsg = msgArr[msgArr.length - 1];
         let uCount = msgArr.filter(m => m.sender === userSerial).length;
+        const isUnread = Boolean(window._unreadState?.coThreads?.[userSerial]);
         html += `
-          <div class="card" onclick="openCOReplyStream(${jsArg(userSerial)}, ${jsArg(lastMsg.userName || userSerial)})" style="cursor:pointer; border-left:4px solid #4caf50">
-            <span class="green-dot-inline"></span><strong>${esc(lastMsg.userName || 'Member')} (${esc(userSerial)})</strong>
-            <span class="status-tag" style="background:#4caf50;">${uCount}</span>
+          <div class="card" onclick="openCOReplyStream(${jsArg(userSerial)}, ${jsArg(lastMsg.userName || userSerial)})" style="cursor:pointer; border-left:4px solid ${isUnread ? '#4caf50' : 'var(--border)'}">
+            ${isUnread ? '<span class="green-dot-inline"></span>' : ''}<strong>${esc(lastMsg.userName || 'Member')} (${esc(userSerial)})</strong>
+            <span class="status-tag" style="background:${isUnread ? '#4caf50' : 'var(--muted)'};">${uCount}</span>
             <p class="preline" style="font-size:12px; color:var(--muted); margin-top:4px;">Last: ${esc(lastMsg.text)}</p>
           </div>
         `;
@@ -7517,6 +8160,8 @@ window.coContactMembers = function() {
 
 window.openCOReplyStream = function(userSerial, name) {
   clearScreenListeners();
+  currentScreenName = "co_reply_stream";
+  markChatSeen('seenCOThreads', userSerial);
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="coContactMembers()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Chat: ${esc(name)}</span><span></span></div></header>
@@ -7528,6 +8173,7 @@ window.openCOReplyStream = function(userSerial, name) {
     </div>
   `;
   trackUnsub(onValue(ref(db, 'co_messages/' + userSerial), snap=>{
+    markChatSeen('seenCOThreads', userSerial);
     const box = $('chatBox');
     if (!box) return;
     box.innerHTML = '';
