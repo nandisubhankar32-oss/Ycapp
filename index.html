@@ -2855,7 +2855,7 @@ window.showUserProfileScreen = function() {
 
         <div class="card" style="border-left:5px solid var(--success);">
           <h3 style="margin:0 0 10px 0;">My Profile Details</h3>
-          <div class="form-builder-row"><label>Name:</label><input class="input" id="pName" value="${esc(u.name || '')}" disabled></div>
+         <div class="form-builder-row"><label>Name:</label><input class="input" id="pName" value="${esc(u.name || '')}" placeholder="Enter name"></div>
           <div class="form-builder-row"><label>Class:</label><input class="input" id="pClass" value="${esc(u.class || '')}" placeholder="Enter class"></div>
           <div class="form-builder-row"><label>School:</label><input class="input" id="pSchool" value="${esc(u.school || '')}" placeholder="Enter school"></div>
           <div class="form-builder-row"><label>Roll Category:</label><input class="input" id="pRollCat" value="${esc(u.rollCategory || '')}" placeholder="Enter roll category"></div>
@@ -3085,7 +3085,8 @@ window.saveUserProfile = async function() {
   const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
   if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
 
-  const profileData = {
+const profileData = {
+    name: $('pName').value.trim() || currentUser.name,
     class: $('pClass').value.trim(),
     school: $('pSchool').value.trim(),
     rollCategory: $('pRollCat').value.trim(),
@@ -3099,8 +3100,8 @@ window.saveUserProfile = async function() {
   let currentScore = uCheckSnap.val().score || 0;
   let hasUpdatedBefore = uCheckSnap.val().profileUpdated || false;
   let updates = { ...profileData };
-  const editCost = parseInt(appConfig.profileEditCost ?? 50) || 0;
-
+  const editCost = 0;
+  
   if(hasUpdatedBefore && editCost > 0) {
     if(!appConfig.allowNegativeScore && currentScore < editCost) {
       playCustomSound('alert');
